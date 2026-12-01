@@ -504,24 +504,25 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
     const draftName = invoiceNumber || clientName || "Untitled draft";
 
     if (currentDraftId) {
-      await supabase.from("invoice_drafts").update({ draft_name: draftName, payload_json: payload }).eq("id", currentDraftId);
+      await supabase.from("invoices").update({ draft_name: draftName, payload_json: payload }).eq("id", currentDraftId).eq("status", "draft");
     } else if (invoiceNumber) {
       // Invoice number is the identity tag — find and update existing draft, or insert new
       const { data: existingDrafts } = await supabase
-        .from("invoice_drafts")
+        .from("invoices")
         .select("id")
         .eq("user_id", user.id)
+        .eq("status", "draft")
         .eq("draft_name", invoiceNumber)
         .limit(1);
       if (existingDrafts && existingDrafts.length > 0) {
         setCurrentDraftId(existingDrafts[0].id);
-        await supabase.from("invoice_drafts").update({ draft_name: draftName, payload_json: payload }).eq("id", existingDrafts[0].id);
+        await supabase.from("invoices").update({ draft_name: draftName, payload_json: payload }).eq("id", existingDrafts[0].id).eq("status", "draft");
       } else {
-        const { data } = await supabase.from("invoice_drafts").insert({ user_id: user.id, draft_name: draftName, payload_json: payload }).select("id").single();
+        const { data } = await supabase.from("invoices").insert({ user_id: user.id, status: "draft", draft_name: draftName, payload_json: payload }).select("id").single();
         if (data?.id) setCurrentDraftId(data.id);
       }
     } else {
-      const { data } = await supabase.from("invoice_drafts").insert({ user_id: user.id, draft_name: draftName, payload_json: payload }).select("id").single();
+      const { data } = await supabase.from("invoices").insert({ user_id: user.id, status: "draft", draft_name: draftName, payload_json: payload }).select("id").single();
       if (data?.id) setCurrentDraftId(data.id);
     }
 
@@ -733,7 +734,7 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
 
       // Remove the draft once the invoice is saved (cloud or local)
       if (currentDraftId) {
-        try { await supabase.from("invoice_drafts").delete().eq("id", currentDraftId); } catch { /* ok */ }
+        try { await supabase.from("invoices").delete().eq("id", currentDraftId).eq("status", "draft"); } catch { /* ok */ }
         setCurrentDraftId(null);
       }
       // Also clear the local draft

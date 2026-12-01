@@ -142,7 +142,7 @@ function renderDrafts(drafts) {
       if (!confirm("Delete this draft? This cannot be undone.")) return;
       try {
         const client = await getSupabaseClient();
-        await client.from("invoice_drafts").delete().eq("id", button.dataset.draftId);
+        await client.from("invoices").delete().eq("id", button.dataset.draftId).eq("status", "draft");
         await refreshWorkspacePage();
       } catch {
         // ignore
@@ -254,9 +254,10 @@ async function refreshWorkspacePage() {
 
     if (workspaceKind === "drafts") {
       const { data: drafts, error: draftsError } = await client
-        .from("invoice_drafts")
+        .from("invoices")
         .select("id, draft_name, payload_json, updated_at")
         .eq("user_id", user.id)
+        .eq("status", "draft")
         .order("updated_at", { ascending: false });
 
       if (draftsError) {
@@ -282,7 +283,8 @@ async function refreshWorkspacePage() {
         client:invoice_clients (client_name, email, address_line_1),
         items:invoice_items (description, quantity, unit_price_cents, sort_order)
       `)
-.eq("user_id", user.id)
+      .eq("user_id", user.id)
+      .neq("status", "draft")
       .order("created_at", { ascending: false });
 
     if (invoicesError) {

@@ -110,6 +110,7 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
         .from("invoices")
         .select("id, invoice_number, issue_date, currency, total_cents, status, client:invoice_clients (client_name)")
         .eq("user_id", user.id)
+        .neq("status", "draft")
         .order("created_at", { ascending: false });
 
       if (error) setLoadError(`Load error: ${error.code} — ${error.message}`);

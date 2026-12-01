@@ -427,31 +427,34 @@ async function handleSaveDraft() {
     const draftName = buildDraftName();
     if (state.savedDraftId) {
       const { error: updateError } = await client
-        .from("invoice_drafts")
+        .from("invoices")
         .update({ draft_name: draftName, payload_json: draftPayload })
         .eq("id", state.savedDraftId)
-        .eq("user_id", data.user.id);
+        .eq("user_id", data.user.id)
+        .eq("status", "draft");
       if (updateError) throw updateError;
     } else if (state.invoiceNumber) {
       // Invoice number is the identity tag — find and update existing draft, or insert new
       const { data: existingDrafts } = await client
-        .from("invoice_drafts")
+        .from("invoices")
         .select("id")
         .eq("user_id", data.user.id)
+        .eq("status", "draft")
         .eq("draft_name", state.invoiceNumber)
         .limit(1);
       if (existingDrafts && existingDrafts.length > 0) {
         state.savedDraftId = existingDrafts[0].id;
         saveState();
         await client
-          .from("invoice_drafts")
+          .from("invoices")
           .update({ draft_name: draftName, payload_json: draftPayload })
           .eq("id", existingDrafts[0].id)
-          .eq("user_id", data.user.id);
+          .eq("user_id", data.user.id)
+          .eq("status", "draft");
       } else {
         const { data: draftRecord, error: insertError } = await client
-          .from("invoice_drafts")
-          .insert({ user_id: data.user.id, draft_name: draftName, payload_json: draftPayload })
+          .from("invoices")
+          .insert({ user_id: data.user.id, status: "draft", draft_name: draftName, payload_json: draftPayload })
           .select("id").single();
         if (insertError) throw insertError;
         state.savedDraftId = draftRecord.id;
@@ -459,8 +462,8 @@ async function handleSaveDraft() {
       }
     } else {
       const { data: draftRecord, error: insertError } = await client
-        .from("invoice_drafts")
-        .insert({ user_id: data.user.id, draft_name: draftName, payload_json: draftPayload })
+        .from("invoices")
+        .insert({ user_id: data.user.id, status: "draft", draft_name: draftName, payload_json: draftPayload })
         .select("id").single();
       if (insertError) throw insertError;
       state.savedDraftId = draftRecord.id;
@@ -624,7 +627,12 @@ async function saveInvoiceRecord({ printAfterSave = false, status = "draft" } = 
       throw itemsError;
     }
 
-    await handleSaveDraft();
+    // The invoice now lives as a saved (sent) row; drop the leftover draft row
+    // so it doesn't linger in the Drafts list as a duplicate.
+    if (state.savedDraftId) {
+      await client.from("invoices").delete().eq("id", state.savedDraftId).eq("user_id", data.user.id).eq("status", "draft");
+      state.savedDraftId = null;
+    }
     await refreshWorkspace();
     sync("Invoice saved to your account.");
 
@@ -1239,7 +1247,7 @@ function renderWorkspaceLists() {
       if (!confirm("Delete this draft? This cannot be undone.")) return;
       try {
         const client = await getConfiguredSupabaseClient();
-        await client.from("invoice_drafts").delete().eq("id", button.dataset.draftId);
+        await client.from("invoices").delete().eq("id", button.dataset.draftId).eq("status", "draft");
         await refreshWorkspace();
       } catch {
         // ignore
@@ -1296,9 +1304,10 @@ async function refreshWorkspace() {
 
     const [{ data: drafts, error: draftsError }, { data: invoices, error: invoicesError }] = await Promise.all([
       client
-        .from("invoice_drafts")
+        .from("invoices")
         .select("id, draft_name, payload_json, updated_at")
         .eq("user_id", user.id)
+        .eq("status", "draft")
         .order("updated_at", { ascending: false }),
       client
         .from("invoices")
@@ -1316,6 +1325,7 @@ async function refreshWorkspace() {
           items:invoice_items (description, quantity, unit_price_cents, sort_order)
         `)
         .eq("user_id", user.id)
+        .neq("status", "draft")
         .order("created_at", { ascending: false }),
     ]);
 
@@ -1711,37 +1721,40 @@ function scheduleAutoSave() {
       const draftName = buildDraftName();
       if (state.savedDraftId) {
         await client
-          .from("invoice_drafts")
+          .from("invoices")
           .update({ draft_name: draftName, payload_json: draftPayload })
           .eq("id", state.savedDraftId)
-          .eq("user_id", user.id);
+          .eq("user_id", user.id)
+          .eq("status", "draft");
       } else if (state.invoiceNumber) {
         // Invoice number is the identity tag — find and update existing draft
         const { data: existingDrafts } = await client
-          .from("invoice_drafts")
+          .from("invoices")
           .select("id")
           .eq("user_id", user.id)
+          .eq("status", "draft")
           .eq("draft_name", state.invoiceNumber)
           .limit(1);
         if (existingDrafts && existingDrafts.length > 0) {
           state.savedDraftId = existingDrafts[0].id;
           persistStateSilently();
           await client
-            .from("invoice_drafts")
+            .from("invoices")
             .update({ draft_name: draftName, payload_json: draftPayload })
             .eq("id", existingDrafts[0].id)
-            .eq("user_id", user.id);
+            .eq("user_id", user.id)
+            .eq("status", "draft");
         } else {
           const { data: draftRecord } = await client
-            .from("invoice_drafts")
-            .insert({ user_id: user.id, draft_name: draftName, payload_json: draftPayload })
+            .from("invoices")
+            .insert({ user_id: user.id, status: "draft", draft_name: draftName, payload_json: draftPayload })
             .select("id").single();
           if (draftRecord?.id) { state.savedDraftId = draftRecord.id; persistStateSilently(); }
         }
       } else {
         const { data: draftRecord } = await client
-          .from("invoice_drafts")
-          .insert({ user_id: user.id, draft_name: draftName, payload_json: draftPayload })
+          .from("invoices")
+          .insert({ user_id: user.id, status: "draft", draft_name: draftName, payload_json: draftPayload })
           .select("id").single();
         if (draftRecord?.id) { state.savedDraftId = draftRecord.id; persistStateSilently(); }
       }

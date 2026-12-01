@@ -73,9 +73,10 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
     const user = sessionData.session?.user;
     if (user) {
       const { data: rawDrafts } = await supabase
-        .from("invoice_drafts")
+        .from("invoices")
         .select("id, draft_name, updated_at, payload_json")
         .eq("user_id", user.id)
+        .eq("status", "draft")
         .order("updated_at", { ascending: false });
 
       const cloudDrafts = (rawDrafts as Draft[]) || [];
@@ -90,7 +91,7 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
     if (id === "local") {
       await AsyncStorage.removeItem("freesurf_current_draft");
     } else {
-      await supabase.from("invoice_drafts").delete().eq("id", id);
+      await supabase.from("invoices").delete().eq("id", id).eq("status", "draft");
     }
     setDrafts((prev) => prev.filter((d) => d.id !== id));
   }

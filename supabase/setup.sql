@@ -5,6 +5,7 @@
 create extension if not exists pgcrypto;
 
 -- ── Invoice Business Profiles ─────────────────────────────────────────────
+create table if not exists public.invoice_business_profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   business_name text not null,
@@ -46,26 +47,21 @@ create table if not exists public.invoice_clients (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.invoice_drafts (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  draft_name text,
-  payload_json jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
+-- Drafts are invoices with status = 'draft'; the editor JSON lives in
+-- payload_json and draft_name is the label. (invoice_drafts merged in.)
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  business_profile_id uuid not null references public.invoice_business_profiles(id) on delete cascade,
+  business_profile_id uuid references public.invoice_business_profiles(id) on delete cascade,
   client_id uuid references public.invoice_clients(id) on delete set null,
-  invoice_number text not null,
+  invoice_number text,
   status text not null default 'draft',
   issue_date date not null default current_date,
   due_date date,
   currency text not null default 'USD',
   notes text,
+  draft_name text,
+  payload_json jsonb,
   subtotal_cents integer not null default 0,
   tax_cents integer not null default 0,
   discount_cents integer not null default 0,
@@ -91,29 +87,14 @@ create table if not exists public.invoice_items (
   constraint invoice_items_line_total_check check (line_total_cents >= 0)
 );
 
-create table if not exists public.recurring_invoice_templates (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  business_profile_id uuid not null references public.invoice_business_profiles(id) on delete cascade,
-  client_id uuid references public.invoice_clients(id) on delete set null,
-  template_name text not null,
-  frequency text not null,
-  next_run_at timestamptz,
-  is_active boolean not null default true,
-  notes text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint recurring_invoice_templates_frequency_check
-    check (frequency in ('weekly', 'monthly', 'quarterly', 'yearly'))
-);
+-- NOTE: recurring_invoice_templates was removed (unused). See
+-- migrations/invoices-drop-recurring-invoice-templates-2026-12-01.sql.
 
 alter table public.user_products enable row level security;
 alter table public.invoice_business_profiles enable row level security;
 alter table public.invoice_clients enable row level security;
-alter table public.invoice_drafts enable row level security;
 alter table public.invoices enable row level security;
 alter table public.invoice_items enable row level security;
-alter table public.recurring_invoice_templates enable row level security;
 
 drop policy if exists "users manage own product memberships" on public.user_products;
 create policy "users manage own product memberships"
@@ -132,13 +113,6 @@ create policy "users manage own business profiles"
 drop policy if exists "users manage own clients" on public.invoice_clients;
 create policy "users manage own clients"
   on public.invoice_clients
-  for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
-drop policy if exists "users manage own invoice drafts" on public.invoice_drafts;
-create policy "users manage own invoice drafts"
-  on public.invoice_drafts
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
@@ -171,13 +145,6 @@ create policy "users manage own invoice items"
     )
   );
 
-drop policy if exists "users manage own recurring templates" on public.recurring_invoice_templates;
-create policy "users manage own recurring templates"
-  on public.recurring_invoice_templates
-  for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -198,19 +165,9 @@ create trigger set_invoice_clients_updated_at
 before update on public.invoice_clients
 for each row execute function public.set_updated_at();
 
-drop trigger if exists set_invoice_drafts_updated_at on public.invoice_drafts;
-create trigger set_invoice_drafts_updated_at
-before update on public.invoice_drafts
-for each row execute function public.set_updated_at();
-
 drop trigger if exists set_invoices_updated_at on public.invoices;
 create trigger set_invoices_updated_at
 before update on public.invoices
-for each row execute function public.set_updated_at();
-
-drop trigger if exists set_recurring_invoice_templates_updated_at on public.recurring_invoice_templates;
-create trigger set_recurring_invoice_templates_updated_at
-before update on public.recurring_invoice_templates
 for each row execute function public.set_updated_at();
 
 create or replace function public.handle_new_invoice_user()
