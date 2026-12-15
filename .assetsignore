@@ -1,0 +1,17 @@
+# Files the free.surf/invoices worker must not publish (see worker/wrangler.toml).
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+mobile
+supabase
+docs
+worker
+README.md
+LICENSE
+# The tool has no sitemap or robots.txt of its own on free.surf;
+# free.surf/sitemap.xml lists it.
+robots.txt
+sitemap.xml

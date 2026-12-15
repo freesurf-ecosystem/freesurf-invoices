@@ -1,0 +1,22 @@
+# Serves the invoice maker at free.surf/invoices/ from the same static files
+# that Cloudflare Pages serves at invoices.freesurf.tools. Pages keeps the old
+# address; this worker only owns the new path.
+name = "freesurf-invoices-web"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+routes = [
+  # "invoices*" so free.surf/invoices?utm=... matches too (a route without a
+  # wildcard only matches the bare URL). Other /invoices... paths get a 404.
+  { pattern = "free.surf/invoices*", zone_name = "free.surf" },
+]
+
+# The repo root is the site. What it must not publish (mobile app, SQL, docs,
+# this worker) is listed in ../.assetsignore.
+[assets]
+directory = ".."
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = true
