@@ -64,10 +64,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // One shared support page for every FreeSurf tool.
-    if (/^\/invoices\/support(\.html|\/)?$/.test(url.pathname)) {
-      return Response.redirect("https://free.surf/support", 301);
-    }
     if (url.pathname === PREFIX + "/") {
       url.pathname = PREFIX;
       return Response.redirect(url.toString(), 301);
