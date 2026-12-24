@@ -990,9 +990,9 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
 
       <View style={styles.legalLinks}>
         <Text style={styles.legalText}>
-          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://freesurf.tools/privacy.html")}>Privacy Policy</Text>
+          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/privacy")}>Privacy Policy</Text>
           {" · "}
-          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://freesurf.tools/terms.html")}>Terms of Service</Text>
+          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/terms")}>Terms of Service</Text>
         </Text>
       </View>
 

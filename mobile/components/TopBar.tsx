@@ -20,7 +20,7 @@ export default function TopBar({ activeScreen, onNewInvoice, onDrafts, onInvoice
       "View instructions for deleting your account and associated data.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "View", onPress: () => { setOpen(false); Linking.openURL("https://invoices.freesurf.tools/support"); } },
+        { text: "View", onPress: () => { setOpen(false); Linking.openURL("https://free.surf/support"); } },
       ]
     );
   }
@@ -62,13 +62,13 @@ export default function TopBar({ activeScreen, onNewInvoice, onDrafts, onInvoice
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionHeaderText}>Settings</Text>
             </View>
-            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://invoices.freesurf.tools/support"); }}>
+            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/support"); }}>
               <Text style={styles.mutedLabel}>Support</Text>
             </Pressable>
-            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://freesurf.tools/privacy"); }}>
+            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/privacy"); }}>
               <Text style={styles.mutedLabel}>Privacy Policy</Text>
             </Pressable>
-            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://freesurf.tools/terms"); }}>
+            <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/terms"); }}>
               <Text style={styles.mutedLabel}>Terms of Service</Text>
             </Pressable>
             {isLoggedIn && (

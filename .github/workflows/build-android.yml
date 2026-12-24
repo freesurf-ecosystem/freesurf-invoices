@@ -50,9 +50,25 @@ jobs:
         working-directory: mobile
         run: npm install
 
+      # Google Play rejects an upload that reuses a version code, so use the run
+      # number, which goes up with every build.
+      - name: Set version code
+        working-directory: mobile
+        run: |
+          node -e '
+            const fs = require("fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            app.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2));
+          '
+
       - name: Prebuild Android
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install
+
+      - name: Show and check version code
+        working-directory: mobile
+        run: grep "versionCode $GITHUB_RUN_NUMBER$" android/app/build.gradle
 
       - name: Configure Gradle memory
         working-directory: mobile/android
