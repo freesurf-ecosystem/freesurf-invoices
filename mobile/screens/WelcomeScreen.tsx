@@ -185,7 +185,7 @@ function Button({ label, onPress, busy, disabled, primary }: ButtonProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, backgroundColor: "#f4f1ea" },
+  root: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "#f4f1ea" },
   inner: { flexGrow: 1, paddingHorizontal: 28, gap: 14 },
   brand: { fontSize: 11, letterSpacing: 2, textTransform: "uppercase", color: "#0d6b61" },
   heading: { fontSize: 28, fontWeight: "700", color: "#1f1a17" },

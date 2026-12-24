@@ -12,6 +12,7 @@ Sentry.init({
   environment: __DEV__ ? "development" : "production",
   enabled: !__DEV__,
 });
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { requestTrackingPermissionsAsync, getTrackingPermissionsAsync } from "expo-tracking-transparency";
 import AuthScreen from "./screens/AuthScreen";
@@ -139,6 +140,7 @@ function App() {
   // No auth gate — app works fully without login. Sign in is optional for cloud sync.
   return (
     <SafeAreaProvider>
+      <StatusBar style="dark" />
       <NavigationContainer>
         <Stack.Navigator
           initialRouteName="CreateInvoice"

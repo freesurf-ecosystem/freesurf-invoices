@@ -1,2 +1,0 @@
-# Keep line endings as they are, or the patch will not apply on Windows.
-*.patch -text

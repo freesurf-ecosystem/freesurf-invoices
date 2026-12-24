@@ -8,11 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "freesurf-invoices",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f4f1ea"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -65,6 +60,14 @@
       ],
       "expo-web-browser",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f4f1ea"
+        }
+      ],
+      [
         "@sentry/react-native",
         {
           "organization": "freesurf",
@@ -75,10 +78,6 @@
         "expo-build-properties",
         {
           "android": {
-            "compileSdkVersion": 36,
-            "targetSdkVersion": 36,
-            "buildToolsVersion": "36.0.0",
-            "kotlinVersion": "2.2.20",
             "useLegacyPackaging": false
           }
         }
