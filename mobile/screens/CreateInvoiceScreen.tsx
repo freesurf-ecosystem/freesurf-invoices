@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
+import { findLogo, keepLogo } from "../lib/logo";
 import * as ImagePicker from "expo-image-picker";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -116,13 +117,19 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
     }
   }, [loadInvoiceId]);
 
+  // If the logo's file is gone, keep whichever logo is already showing
+  async function loadLogo(stored: string) {
+    const found = await findLogo(stored);
+    if (found !== null) setLogoUrl(found);
+  }
+
   function loadFromPayload(p: Record<string, unknown>) {
     if (p.businessName) setBusinessName(p.businessName as string);
     if (p.businessEmail) setBusinessEmail(p.businessEmail as string);
     if (p.businessPhone) setBusinessPhone(p.businessPhone as string);
     if (p.businessWebsite) setBusinessWebsite(p.businessWebsite as string);
     if (p.businessAddress) setBusinessAddress(p.businessAddress as string);
-    if (p.logoUrl !== undefined) setLogoUrl(p.logoUrl as string);
+    if (typeof p.logoUrl === "string") loadLogo(p.logoUrl);
     if (p.clientName) setClientName(p.clientName as string);
     if (p.clientEmail) setClientEmail(p.clientEmail as string);
     if (p.clientPhone) setClientPhone(p.clientPhone as string);
@@ -153,7 +160,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
         if (p.businessPhone) setBusinessPhone(p.businessPhone);
         if (p.businessWebsite) setBusinessWebsite(p.businessWebsite);
         if (p.businessAddress) setBusinessAddress(p.businessAddress);
-        if (p.logoUrl) setLogoUrl(p.logoUrl);
+        if (p.logoUrl) await loadLogo(p.logoUrl);
       }
     } catch { /* ignore */ }
   }
@@ -345,8 +352,19 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      const localUri = result.assets[0].uri;
+      let localUri: string;
+      try {
+        localUri = await keepLogo(result.assets[0].uri);
+      } catch (e) {
+        Sentry.captureException(e, { tags: { location: "pickLogo" } });
+        setStatus("Couldn't save that logo. Please try again.");
+        setTimeout(() => setStatus(""), 5000);
+        return;
+      }
       setLogoUrl(localUri);
+      scheduleLocalProfileSave();
+      const { data: signedIn } = await supabase.auth.getSession();
+      if (!signedIn.session) return;
       setStatus("Uploading logo...");
       const uploadedUrl = await uploadLogoToStorage(localUri);
       if (uploadedUrl) {
@@ -372,7 +390,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
           }
         }
       } else {
-        setStatus("Logo upload failed — check Supabase Storage › logos bucket RLS policies.");
+        setStatus("Logo saved on this device. It couldn't be uploaded to your account.");
       }
       setTimeout(() => setStatus(""), 3000);
     }
@@ -432,19 +450,23 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
     }
   }
 
+  // Timers run after later renders, so they must call the newest save functions, not the ones they started with
+  const latestSaves = useRef({ saveDraft, saveProfileSilently, saveLocalProfile });
+  latestSaves.current = { saveDraft, saveProfileSilently, saveLocalProfile };
+
   function scheduleAutoSave() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-    autoSaveTimer.current = setTimeout(() => saveDraft(true), 5000);
+    autoSaveTimer.current = setTimeout(() => latestSaves.current.saveDraft(true), 5000);
   }
 
   function scheduleProfileSave() {
     if (profileSaveTimer.current) clearTimeout(profileSaveTimer.current);
-    profileSaveTimer.current = setTimeout(() => saveProfileSilently(), 3000);
+    profileSaveTimer.current = setTimeout(() => latestSaves.current.saveProfileSilently(), 3000);
   }
 
   function scheduleLocalProfileSave() {
     if (localProfileSaveTimer.current) clearTimeout(localProfileSaveTimer.current);
-    localProfileSaveTimer.current = setTimeout(() => saveLocalProfile(), 2000);
+    localProfileSaveTimer.current = setTimeout(() => latestSaves.current.saveLocalProfile(), 2000);
   }
 
   async function saveProfileSilently(): Promise<string | null> {
