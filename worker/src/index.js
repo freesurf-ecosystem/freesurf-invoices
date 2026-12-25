@@ -14,6 +14,13 @@ const PREFIX = "/invoices";
 const OLD_ORIGIN = "https://invoices.freesurf.tools";
 const NEW_BASE = "https://free.surf/invoices";
 
+// Translated landing pages, served by the main site at free.surf/<path>/invoices
+// (freesurf-hire web/src/components/InvoicesSection/i18n.ts): [hreflang, path].
+const LANGUAGES = [["es", "es"], ["pt-BR", "pt-br"], ["fr", "fr"], ["de", "de"], ["it", "it"]];
+const ALTERNATES = [["en", NEW_BASE], ...LANGUAGES.map(([lang, path]) => [lang, `https://free.surf/${path}/invoices`]), ["x-default", NEW_BASE]]
+  .map(([lang, href]) => `<link rel="alternate" hreflang="${lang}" href="${href}">`)
+  .join("");
+
 const isRootPath = (value) => value.startsWith("/") && !value.startsWith("//");
 
 class PrefixAttribute {
@@ -48,8 +55,9 @@ class HomeLink {
   }
 }
 
-function rewriteHtml(response) {
+function rewriteHtml(response, isHome) {
   return new HTMLRewriter()
+    .on("head", { element: (el) => { if (isHome) el.append(ALTERNATES, { html: true }); } })
     .on("head", { element: (el) => el.prepend(`<base href="${PREFIX}/">`, { html: true }) })
     .on("a[href]", new HomeLink())
     .on('link[rel="canonical"]', new MoveToNewDomain("href"))
@@ -87,7 +95,7 @@ export default {
     }
 
     if ((response.headers.get("Content-Type") || "").includes("text/html")) {
-      response = rewriteHtml(response);
+      response = rewriteHtml(response, url.pathname === PREFIX);
     }
     return response;
   },
