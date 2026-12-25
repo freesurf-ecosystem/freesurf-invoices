@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLanguage } from "../lib/language";
 import { acceptTerms, saveEmailChoices, WelcomeStep } from "../lib/welcome";
 
 const TERMS_URL = "https://free.surf/terms";
@@ -18,6 +19,7 @@ type Props = {
 // Shown once after someone signs in or creates an account, one page per step.
 export default function WelcomeScreen({ userId, email, steps, onDone, onDecline }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +46,7 @@ export default function WelcomeScreen({ userId, email, steps, onDone, onDecline 
     try {
       await action();
     } catch {
-      setError("That didn't go through. Check your connection and try again.");
+      setError(t.notSent);
     } finally {
       setBusy(false);
     }
@@ -65,41 +67,39 @@ export default function WelcomeScreen({ userId, email, steps, onDone, onDecline 
 
         {step === "terms" ? (
           <>
-            <Text style={styles.heading}>Welcome</Text>
+            <Text style={styles.heading}>{t.welcome}</Text>
             <Text style={styles.body}>
-              Your account saves your business details, drafts and invoices, so you can use them on any device.
+              {t.welcomeBody}
             </Text>
-            <Text style={styles.body}>Before you start, please read:</Text>
-            <LinkRow label="Terms of Use" url={TERMS_URL} />
-            <LinkRow label="Privacy Policy" url={PRIVACY_URL} />
+            <Text style={styles.body}>{t.pleaseRead}</Text>
+            <LinkRow label={t.termsOfUse} url={TERMS_URL} />
+            <LinkRow label={t.privacyLink} url={PRIVACY_URL} />
           </>
         ) : (
           <>
             <Text style={styles.heading}>The FeedFree Digest</Text>
             <Text style={styles.body}>
-              FreeSurf Invoices is free, and sign-ups to our free newsletter help keep it that way.
+              {t.digestIntro}
             </Text>
             <Text style={styles.body}>
-              The digest picks out blog-length posts from X and LinkedIn on AI, SEO, social media marketing and
-              open-source projects. Instead of scrolling for insight all day, you get links to the worthwhile ones in
-              your inbox.
+              {t.digestBody}
             </Text>
-            <LinkRow label="See feedfree.tech" url={DIGEST_URL} />
+            <LinkRow label={t.digestLink} url={DIGEST_URL} />
             <Checkbox
-              label="Subscribe to the FeedFree Digest"
-              detail="We'll email you a link to confirm."
+              label={t.digestBox}
+              detail={t.digestDetail}
               checked={digest}
               onToggle={() => setDigest(!digest)}
               disabled={busy}
             />
             <Checkbox
-              label="Email me FreeSurf ecosystem updates"
-              detail="Occasional product news across FreeSurf's free tools (Post, Invoices, Link-in-bio, Transcriber and more)."
+              label={t.updatesBox}
+              detail={t.updatesDetail}
               checked={ecosystem}
               onToggle={() => setEcosystem(!ecosystem)}
               disabled={busy}
             />
-            <Text style={styles.note}>Both are optional and go to {email}. Unsubscribe any time.</Text>
+            <Text style={styles.note}>{t.bothOptional.replace("{email}", () => email)}</Text>
           </>
         )}
 
@@ -110,21 +110,21 @@ export default function WelcomeScreen({ userId, email, steps, onDone, onDecline 
         {step === "terms" ? (
           <>
             <Text style={styles.note}>
-              By tapping "Agree and continue", you agree to the Terms of Use and confirm you've read the Privacy Policy.
+              {t.agreeNote}
             </Text>
-            <Button label="Agree and continue" onPress={agree} busy={busy} primary />
-            <Button label="Not now, sign out" onPress={decline} busy={busy} />
+            <Button label={t.agree} onPress={agree} busy={busy} primary />
+            <Button label={t.notNow} onPress={decline} busy={busy} />
           </>
         ) : (
           <>
             <Button
-              label="Subscribe and continue"
+              label={t.subscribe}
               onPress={subscribe}
               busy={busy}
               disabled={!digest && !ecosystem}
               primary
             />
-            <Button label="No thanks" onPress={skip} busy={busy} />
+            <Button label={t.noThanks} onPress={skip} busy={busy} />
           </>
         )}
       </ScrollView>

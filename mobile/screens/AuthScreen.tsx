@@ -13,6 +13,7 @@ import {
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { Eye, EyeOff } from "lucide-react-native";
+import { useLanguage } from "../lib/language";
 import { supabase } from "../lib/supabase";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export default function AuthScreen({ onAuthenticated, onBack }: Props) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +44,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
         console.log("[Auth] Sign in error:", error.message);
-        setMessage({ text: error.message, kind: "error" });
+        setMessage({ text: error.code === "invalid_credentials" ? t.wrongLogin : error.message, kind: "error" });
         setLoading(false);
         return;
       }
@@ -51,7 +53,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
       onAuthenticated();
     } catch (e: any) {
       console.log("[Auth] Sign in exception:", e?.message || String(e));
-      setMessage({ text: e?.message || "Connection failed. Check your network.", kind: "error" });
+      setMessage({ text: e?.message || t.connectionFailed, kind: "error" });
       setLoading(false);
     }
   }
@@ -59,11 +61,11 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
   async function handleSignUp() {
     if (!email.trim() || !password) return;
     if (password.length < 6) {
-      setMessage({ text: "Use at least 6 characters.", kind: "error" });
+      setMessage({ text: t.passwordShort, kind: "error" });
       return;
     }
     if (password !== confirm) {
-      setMessage({ text: "Passwords don't match.", kind: "error" });
+      setMessage({ text: t.passwordMismatch, kind: "error" });
       return;
     }
     setLoading(true);
@@ -79,9 +81,9 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
         onAuthenticated();
         return;
       }
-      setMessage({ text: "Check your email to confirm your account.", kind: "success" });
+      setMessage({ text: t.confirmEmail, kind: "success" });
     } catch (e: any) {
-      setMessage({ text: e?.message || "Connection failed.", kind: "error" });
+      setMessage({ text: e?.message || t.connectionFailed, kind: "error" });
     }
     setLoading(false);
   }
@@ -102,7 +104,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
         },
       });
       if (error || !data.url) {
-        setMessage({ text: error?.message ?? `Could not start ${provider} sign-in.`, kind: "error" });
+        setMessage({ text: error?.message ?? t.tryAgain, kind: "error" });
         return;
       }
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
@@ -116,11 +118,11 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
           await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
           onAuthenticated();
         } else {
-          setMessage({ text: "Sign-in did not complete. Please try again.", kind: "error" });
+          setMessage({ text: t.signInIncomplete, kind: "error" });
         }
       }
     } catch (e) {
-      setMessage({ text: "Something went wrong. Please try again.", kind: "error" });
+      setMessage({ text: t.tryAgain, kind: "error" });
     } finally {
       setOauthLoading(false);
     }
@@ -137,26 +139,26 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.heading}>{mode === "signin" ? "Sign in" : "Create account"}</Text>
+        <Text style={styles.heading}>{mode === "signin" ? t.signIn : t.createAccount}</Text>
 
         <View style={styles.tabs}>
           <Pressable
             style={[styles.tab, mode === "signin" && styles.tabActive]}
             onPress={() => { setMode("signin"); setMessage(null); }}
           >
-            <Text style={[styles.tabLabel, mode === "signin" && styles.tabLabelActive]}>Sign in</Text>
+            <Text style={[styles.tabLabel, mode === "signin" && styles.tabLabelActive]}>{t.signIn}</Text>
           </Pressable>
           <Pressable
             style={[styles.tab, mode === "signup" && styles.tabActive]}
             onPress={() => { setMode("signup"); setMessage(null); }}
           >
-            <Text style={[styles.tabLabel, mode === "signup" && styles.tabLabelActive]}>Create account</Text>
+            <Text style={[styles.tabLabel, mode === "signup" && styles.tabLabelActive]}>{t.createAccount}</Text>
           </Pressable>
         </View>
 
         <TextInput
           style={styles.input}
-          placeholder="Email address"
+          placeholder={t.emailAddress}
           placeholderTextColor="#9a8f87"
           autoCapitalize="none"
           keyboardType="email-address"
@@ -167,7 +169,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
         <View style={styles.passwordWrap}>
           <TextInput
             style={styles.passwordInput}
-            placeholder="Password"
+            placeholder={t.password}
             placeholderTextColor="#9a8f87"
             secureTextEntry={!showPassword}
             autoCorrect={false}
@@ -187,7 +189,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
           <View style={styles.passwordWrap}>
             <TextInput
               style={styles.passwordInput}
-              placeholder="Confirm password"
+              placeholder={t.confirmPassword}
               placeholderTextColor="#9a8f87"
               secureTextEntry={!showConfirm}
               autoCorrect={false}
@@ -218,13 +220,13 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
           {loading ? (
             <ActivityIndicator color="#fffdf8" />
           ) : (
-            <Text style={styles.buttonLabel}>{mode === "signin" ? "Sign in" : "Create account"}</Text>
+            <Text style={styles.buttonLabel}>{mode === "signin" ? t.signIn : t.createAccount}</Text>
           )}
         </Pressable>
 
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or</Text>
+          <Text style={styles.dividerText}>{t.or}</Text>
           <View style={styles.dividerLine} />
         </View>
 
@@ -236,7 +238,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
           {oauthLoading ? (
             <ActivityIndicator color="#1f1a17" />
           ) : (
-            <Text style={styles.socialBtnLabel}>Continue with Google</Text>
+            <Text style={styles.socialBtnLabel}>{t.withGoogle}</Text>
           )}
         </Pressable>
 
@@ -248,7 +250,7 @@ export default function AuthScreen({ onAuthenticated, onBack }: Props) {
           {oauthLoading ? (
             <ActivityIndicator color="#1f1a17" />
           ) : (
-            <Text style={styles.socialBtnLabel}>Continue with Apple</Text>
+            <Text style={styles.socialBtnLabel}>{t.withApple}</Text>
           )}
         </Pressable>
       </ScrollView>

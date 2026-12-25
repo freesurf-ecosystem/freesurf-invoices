@@ -1,26 +1,29 @@
 import React, { useState } from "react";
 import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useLanguage } from "../lib/language";
 
 type Props = {
   activeScreen: "invoice" | "drafts" | "invoices";
   onNewInvoice?: () => void;
   onDrafts: () => void;
   onInvoices: () => void;
-  onSignIn: () => void;
+  /** Left out when this person can't have an account. */
+  onSignIn?: () => void;
   onSignOut: () => void;
   isLoggedIn: boolean;
 };
 
 export default function TopBar({ activeScreen, onNewInvoice, onDrafts, onInvoices, onSignIn, onSignOut, isLoggedIn }: Props) {
+  const { t, openChooser } = useLanguage();
   const [open, setOpen] = useState(false);
 
   function handleDeleteAccount() {
     Alert.alert(
-      "Delete account",
-      "View instructions for deleting your account and associated data.",
+      t.deleteAccount,
+      t.deleteAccountBody,
       [
-        { text: "Cancel", style: "cancel" },
-        { text: "View", onPress: () => { setOpen(false); Linking.openURL("https://free.surf/support"); } },
+        { text: t.cancel, style: "cancel" },
+        { text: t.view, onPress: () => { setOpen(false); Linking.openURL("https://free.surf/support"); } },
       ]
     );
   }
@@ -28,7 +31,7 @@ export default function TopBar({ activeScreen, onNewInvoice, onDrafts, onInvoice
   return (
     <View style={styles.bar}>
       <Text style={styles.brand}>FreeSurf Invoices</Text>
-      <Pressable style={styles.hamburger} onPress={() => setOpen(true)} accessibilityLabel="Open menu">
+      <Pressable style={styles.hamburger} onPress={() => setOpen(true)} accessibilityLabel={t.openMenu}>
         <View style={styles.line} />
         <View style={styles.line} />
         <View style={styles.line} />
@@ -39,41 +42,44 @@ export default function TopBar({ activeScreen, onNewInvoice, onDrafts, onInvoice
           <View style={styles.menu}>
             {onNewInvoice && (
               <Pressable style={styles.item} onPress={() => { setOpen(false); onNewInvoice(); }}>
-                <Text style={[styles.label, activeScreen === "invoice" && styles.active]}>Invoice Editor</Text>
+                <Text style={[styles.label, activeScreen === "invoice" && styles.active]}>{t.invoiceEditor}</Text>
               </Pressable>
             )}
             <Pressable style={styles.item} onPress={() => { setOpen(false); onDrafts(); }}>
-              <Text style={[styles.label, activeScreen === "drafts" && styles.active]}>Drafts</Text>
+              <Text style={[styles.label, activeScreen === "drafts" && styles.active]}>{t.drafts}</Text>
             </Pressable>
             <Pressable style={styles.item} onPress={() => { setOpen(false); onInvoices(); }}>
-              <Text style={[styles.label, activeScreen === "invoices" && styles.active]}>Previous invoices</Text>
+              <Text style={[styles.label, activeScreen === "invoices" && styles.active]}>{t.previousInvoices}</Text>
             </Pressable>
-            <View style={styles.divider} />
+            {(isLoggedIn || onSignIn) && <View style={styles.divider} />}
             {isLoggedIn ? (
               <Pressable style={styles.item} onPress={() => { setOpen(false); onSignOut(); }}>
-                <Text style={styles.signOut}>Log out</Text>
+                <Text style={styles.signOut}>{t.logOut}</Text>
               </Pressable>
-            ) : (
+            ) : onSignIn && (
               <Pressable style={styles.item} onPress={() => { setOpen(false); onSignIn(); }}>
-                <Text style={styles.label}>Sign in / Sign up</Text>
+                <Text style={styles.label}>{t.signInOrUp}</Text>
               </Pressable>
             )}
             <View style={styles.divider} />
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionHeaderText}>Settings</Text>
+              <Text style={styles.sectionHeaderText}>{t.settings}</Text>
             </View>
+            <Pressable style={styles.item} onPress={() => { setOpen(false); openChooser(); }}>
+              <Text style={styles.mutedLabel}>{t.language}</Text>
+            </Pressable>
             <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/support"); }}>
-              <Text style={styles.mutedLabel}>Support</Text>
+              <Text style={styles.mutedLabel}>{t.support}</Text>
             </Pressable>
             <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/privacy"); }}>
-              <Text style={styles.mutedLabel}>Privacy Policy</Text>
+              <Text style={styles.mutedLabel}>{t.privacy}</Text>
             </Pressable>
             <Pressable style={styles.item} onPress={() => { setOpen(false); Linking.openURL("https://free.surf/terms"); }}>
-              <Text style={styles.mutedLabel}>Terms of Service</Text>
+              <Text style={styles.mutedLabel}>{t.terms}</Text>
             </Pressable>
             {isLoggedIn && (
               <Pressable style={styles.item} onPress={handleDeleteAccount}>
-                <Text style={styles.deleteLabel}>Delete account</Text>
+                <Text style={styles.deleteLabel}>{t.deleteAccount}</Text>
               </Pressable>
             )}
           </View>

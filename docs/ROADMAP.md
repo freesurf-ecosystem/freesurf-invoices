@@ -1,5 +1,43 @@
 # freesurf invoices — Development Roadmap
 
+## Next versions (planned 2026-12-25)
+
+### 1.1: age range, no tracking prompt
+What each age group can do: [AGE_GROUPS.md](AGE_GROUPS.md).
+- [x] Ask Apple / Google for the user's age range with `expo-age-range`, on first launch. No age question of our own.
+- [x] Keep the answer on the device only (works without an account). Never send it to Sentry, ads or analytics.
+- [x] Keep working normally when there's no answer (old phone, declined, error).
+- [x] Under 13: the invoice maker works, but no account or newsletter sign-up. Under 18: no newsletter sign-up.
+- [x] iOS: age range entitlement in `app.json`.
+- [ ] Android: request Play Age Signals access in Play Console.
+- [x] Remove the tracking (ATT) prompt and its text in `app.json`.
+- [x] Remove the AdMob package until 1.2.
+- [ ] Update the privacy policy, App Store "App Privacy" and Google Play "Data safety".
+- [ ] Write review notes: what changed, how to use the app without an account, a test login.
+- [ ] Test on Android and in TestFlight before submitting. The iPhone update waits for this version.
+
+### 1.2: ads
+- [ ] One banner, non-personalized, never full screen. Not on the PDF or during sign-in.
+- [ ] Real AdMob app and ad unit IDs, separate for iOS and Android (today: test ad units, one shared app ID).
+- [ ] Decide what under-18s see, and whether EU/UK users need a consent message.
+- [ ] Store listing website set to `free.surf`, and `app-ads.txt` verified in AdMob.
+- [ ] Update both privacy forms again.
+
+### Languages
+- [x] App and PDF in English, Spanish, Portuguese, French, German and Italian (1.1). First launch asks, with the phone's language already picked; later it's in the menu. The invoice can be in a different language from the app.
+- [ ] Translate the web tool at `free.surf/invoices`, then change the "in English for now" note on the landing pages.
+- [ ] Add the currencies those languages need (BRL, MXN and others), in the app and on the web together.
+- [ ] Before publishing a translated store listing, check its title, subtitle and keywords for other companies' brand names.
+- [ ] More languages in the app when their landing pages are published.
+
+### Website: translated landing pages
+- [x] Pages at `free.surf/<language>/invoices`, built in `freesurf-hire` like the Post ones.
+- [x] First 5: Spanish, Portuguese, French, German, Italian.
+- [ ] 5 more once those are indexed.
+- [x] Say on each page that the app itself is in English.
+
+---
+
 # Consider
 [ ] remove/ consolidate tables that don't have invoices in front of them
 [ ] Estimate making
@@ -9,21 +47,9 @@
 
 ## Near-term (next to build)
 
-### Auto-save drafts
-As a user fills in the form, changes are debounced (e.g. 5 seconds of inactivity) and automatically upserted to Supabase as a draft. No manual "Save draft" click required. Status indicator shows "Saving…" / "Saved" inline.
-
-### New invoice flow
-A "New invoice" button that:
-- Clears the current form
-- Creates a fresh state (preserving business profile fields)
-- Does not overwrite any existing saved draft
-
-This gives returning users a clean way to start a second invoice without losing context from the first.
-
 ### Invoice number management
-- Persist a per-user incrementing invoice number counter in Supabase
 - Allow custom prefix (INV-, #, blank, etc.)
-- Warn if a duplicate number is about to be saved
+- Warn if a duplicate number is about to be saved (today it replaces the earlier invoice)
 
 ---
 
@@ -110,23 +136,13 @@ The stack already includes a Cloudflare Worker (`cnxt-to-links`) and all invoice
 
 ---
 
-## Mobile app
+## Done
 
-A native or hybrid mobile app for iOS and Android, submitted to the App Store and Google Play under a registered company entity (required before public submission).
-
-**Approach options:**
-- **Capacitor (recommended)** — wraps the existing HTML/CSS/JS app in a native shell. Minimal rewrite. Same Supabase auth and data layer. Fast to ship.
-- React Native — full rewrite, more native feel, more effort
-- PWA (progressive web app) — no app store listing, but installable on home screen and works offline
-
-**AdMob integration (optional, non-intrusive)**
-Google AdMob banner ads at the bottom of the app as a passive revenue stream to sustain infrastructure costs. Implemented via the Capacitor AdMob plugin. Key decisions before building:
-- Ad placement: bottom banner only (non-intrusive); no interstitials or full-screen ads
-- Ad-free option: could offer a one-time in-app purchase to remove ads permanently
-- Revenue split: 100% goes to the cnxt company entity (no platform cut beyond AdMob's standard 32%)
-- Requires a Google AdMob account and app registration before ads can serve
-- Out of scope until after App Store submission process is complete
+- Auto-save drafts
+- "New invoice" button that keeps the business details
+- Next invoice number filled in automatically
+- iOS and Android apps (React Native / Expo)
 
 ---
 
-*Last updated: May 2026*
+*Last updated: 2026-12-25*

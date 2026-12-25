@@ -3,7 +3,7 @@
     "name": "Invoices",
     "slug": "cnxt-to-invoice-mobile",
     "owner": "freesurf",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -24,7 +24,8 @@
       "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSUserTrackingUsageDescription": "Your device identifier is used to serve personalized ads and keep FreeSurf free."
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": ["en", "es", "pt-BR", "fr", "de", "it"]
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
@@ -41,6 +42,9 @@
             ]
           }
         ]
+      },
+      "entitlements": {
+        "com.apple.developer.declared-age-range": true
       }
     },
     "extra": {
@@ -49,7 +53,6 @@
       }
     },
     "plugins": [
-      "expo-tracking-transparency",
       [
         "expo-image-picker",
         {
@@ -80,13 +83,6 @@
           "android": {
             "useLegacyPackaging": false
           }
-        }
-      ],
-      [
-        "react-native-google-mobile-ads",
-        {
-          "androidAppId": "ca-app-pub-5237160801083269~6464265711",
-          "iosAppId": "ca-app-pub-5237160801083269~6464265711"
         }
       ]
     ]

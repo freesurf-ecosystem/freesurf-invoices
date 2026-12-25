@@ -2,9 +2,8 @@ import * as Sentry from "@sentry/react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, View, Platform, AppState } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 import type { Session } from "@supabase/supabase-js";
-import mobileAds from "react-native-google-mobile-ads";
 
 Sentry.init({
   dsn: "https://2681c17429bc51f4bf11e6939f827279@o4511383545184256.ingest.us.sentry.io/4511383549575168",
@@ -14,12 +13,14 @@ Sentry.init({
 });
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { requestTrackingPermissionsAsync, getTrackingPermissionsAsync } from "expo-tracking-transparency";
 import AuthScreen from "./screens/AuthScreen";
 import DraftsScreen from "./screens/DraftsScreen";
 import CreateInvoiceScreen from "./screens/CreateInvoiceScreen";
 import InvoicesScreen from "./screens/InvoicesScreen";
+import LanguageScreen from "./screens/LanguageScreen";
 import WelcomeScreen from "./screens/WelcomeScreen";
+import { AgeGroup, canGetNewsletters, canHaveAccount, getAgeGroup } from "./lib/age";
+import { LanguageProvider, useLanguage } from "./lib/language";
 import { supabase } from "./lib/supabase";
 import { pendingWelcomeSteps, WelcomeStep } from "./lib/welcome";
 
@@ -33,8 +34,10 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function App() {
+  const { t, choosing } = useLanguage();
   const [session, setSession] = useState<boolean | null>(null);
   const [initialized, setInitialized] = useState(false);
+  const [age, setAge] = useState<AgeGroup | null>(null);
   const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
   const [welcome, setWelcome] = useState<{ userId: string; steps: WelcomeStep[] } | null>(null);
 
@@ -62,18 +65,18 @@ function App() {
   // After sign-in, show the welcome pages this account hasn't answered yet.
   useEffect(() => {
     setWelcome(null);
-    if (!account) return;
+    if (!account || !age || !canHaveAccount(age)) return;
     let current = true;
     pendingWelcomeSteps(account.id)
       .then((steps) => {
-        // The digest needs an address to send to.
-        const needed = account.email ? steps : steps.filter((step) => step !== "digest");
+        // The digest needs an address to send to, and is for adults.
+        const needed = account.email && canGetNewsletters(age) ? steps : steps.filter((step) => step !== "digest");
         if (current && needed.length) setWelcome({ userId: account.id, steps: needed });
       })
       // Offline: let them work, and ask the next time the app opens.
       .catch((e) => console.log("[Welcome] lookup failed:", e?.message || e));
     return () => { current = false; };
-  }, [account]);
+  }, [account, age]);
 
   async function signOut() {
     // "local" keeps them signed in on other devices and in other FreeSurf apps.
@@ -83,51 +86,28 @@ function App() {
   }
 
   function handleSignOut() {
-    signOut().catch(() => Alert.alert("Couldn't log out", "Check your connection and try again."));
+    signOut().catch(() => Alert.alert(t.logOutFailed, t.checkConnection));
   }
 
   useEffect(() => {
-    if (Platform.OS !== "ios") {
-      mobileAds().initialize().catch(() => {});
-      return;
-    }
-
-    let requested = false;
-
-    const requestATT = async () => {
-      if (requested) return;
-      requested = true;
-      try {
-        const { status } = await getTrackingPermissionsAsync();
-        console.log("[ATT] initial status:", status);
-        if (status === "undetermined") {
-          const req = await requestTrackingPermissionsAsync();
-          console.log("[ATT] requested, new status:", req.status);
-        } else {
-          console.log("[ATT] already determined:", status);
-        }
-      } catch (e: any) {
-        console.log("[ATT] error:", e?.message || e);
-      } finally {
-        // Initialize ads only after ATT is settled so no tracking data is
-        // collected before the permission request is shown.
-        mobileAds().initialize().catch(() => {});
-      }
-    };
-
-    // Apple only shows the ATT prompt when the app is in the active state.
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        requestATT();
-      }
-    });
-
-    if (AppState.currentState === "active") {
-      requestATT();
-    }
-
-    return () => subscription.remove();
+    getAgeGroup().then(setAge);
+    // Don't hold back the terms page if the phone never answers.
+    const timer = setTimeout(() => setAge((known) => known ?? "unknown"), 30_000);
+    return () => clearTimeout(timer);
   }, []);
+
+  // Under 13: invoices stay on the phone, with no account and no crash reports.
+  useEffect(() => {
+    if (!age || canHaveAccount(age)) return;
+    Sentry.close();
+    if (!account) return;
+    signOut()
+      .then(() => Alert.alert(
+        t.signedOut,
+        t.signedOutAge,
+      ))
+      .catch((e) => console.log("[Age] sign out failed:", e?.message || e));
+  }, [age, account]);
 
   if (!initialized) {
     return (
@@ -136,6 +116,8 @@ function App() {
       </View>
     );
   }
+
+  const signInAllowed = !age || canHaveAccount(age);
 
   // No auth gate — app works fully without login. Sign in is optional for cloud sync.
   return (
@@ -159,7 +141,7 @@ function App() {
                 return (
                   <CreateInvoiceScreen
                     isLoggedIn={Boolean(session)}
-                    onSignIn={() => props.navigation.navigate("Auth")}
+                    onSignIn={signInAllowed ? () => props.navigation.navigate("Auth") : undefined}
                     onSignOut={() => setSession(false)}
                     onViewDrafts={() => props.navigation.navigate("Drafts")}
                     onViewInvoices={() => props.navigation.navigate("Invoices")}
@@ -179,7 +161,7 @@ function App() {
                   onOpenDraft={(draft) => props.navigation.navigate("CreateInvoice", { draftId: draft.id, draftPayload: draft.payload_json })}
                   onNewInvoice={() => props.navigation.navigate("CreateInvoice")}
                   onViewInvoices={() => props.navigation.navigate("Invoices")}
-                  onSignIn={() => props.navigation.navigate("Auth")}
+                  onSignIn={signInAllowed ? () => props.navigation.navigate("Auth") : undefined}
                   onSignOut={handleSignOut}
                   isLoggedIn={Boolean(session)}
                 />
@@ -193,7 +175,7 @@ function App() {
                 <InvoicesScreen
                   onNewInvoice={() => props.navigation.navigate("CreateInvoice")}
                   onDrafts={() => props.navigation.navigate("Drafts")}
-                  onSignIn={() => props.navigation.navigate("Auth")}
+                  onSignIn={signInAllowed ? () => props.navigation.navigate("Auth") : undefined}
                   onSignOut={handleSignOut}
                   isLoggedIn={Boolean(session)}
                   onEditInvoice={(id) => props.navigation.navigate("CreateInvoice", { invoiceId: id })}
@@ -221,8 +203,17 @@ function App() {
           onDecline={signOut}
         />
       ) : null}
+      {choosing ? <LanguageScreen /> : null}
     </SafeAreaProvider>
   );
 }
 
-export default Sentry.wrap(App);
+function AppWithLanguage() {
+  return (
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
+  );
+}
+
+export default Sentry.wrap(AppWithLanguage);

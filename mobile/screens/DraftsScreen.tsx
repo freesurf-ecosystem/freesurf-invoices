@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
+import { useLanguage } from "../lib/language";
 import { supabase } from "../lib/supabase";
 import TopBar from "../components/TopBar";
 
@@ -23,14 +24,14 @@ type Props = {
   onOpenDraft: (draft: Draft) => void;
   onNewInvoice: () => void;
   onViewInvoices: () => void;
-  onSignIn: () => void;
+  onSignIn?: () => void;
   onSignOut: () => void;
   isLoggedIn: boolean;
 };
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null, lang: string) {
   if (!value) return "";
-  return new Date(value).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  return new Date(value).toLocaleDateString(lang, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function draftTotal(payload: Record<string, unknown>): string {
@@ -41,6 +42,7 @@ function draftTotal(payload: Record<string, unknown>): string {
 }
 
 export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices, onSignIn, onSignOut, isLoggedIn }: Props) {
+  const { t, lang } = useLanguage();
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -61,7 +63,7 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
         const payload = JSON.parse(localJson);
         allDrafts.push({
           id: "local",
-          draft_name: (payload.invoiceNumber || payload.clientName || "Unsaved invoice") as string,
+          draft_name: (payload.invoiceNumber || payload.clientName || null) as string | null,
           updated_at: new Date().toISOString(),
           payload_json: payload as Record<string, unknown>,
         });
@@ -117,10 +119,10 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
           isLoggedIn={isLoggedIn}
         />
       </View>
-      <Text style={styles.heading}>Saved drafts</Text>
+      <Text style={styles.heading}>{t.savedDrafts}</Text>
       {drafts.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>No drafts yet. Start an invoice and it will auto-save here.</Text>
+          <Text style={styles.emptyText}>{t.noDrafts}</Text>
         </View>
       ) : (
         <FlatList
@@ -136,7 +138,7 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
               <View style={styles.card}>
                 <Pressable style={styles.cardBody} onPress={() => onOpenDraft(item)}>
                   <View style={styles.cardHeader}>
-                    <Text style={styles.cardTitle}>{item.draft_name || "Untitled draft"}</Text>
+                    <Text style={styles.cardTitle}>{item.draft_name || t.untitledDraft}</Text>
                     {total ? <Text style={styles.cardAmount}>{total}</Text> : null}
                   </View>
                   {(() => {
@@ -147,7 +149,7 @@ export default function DraftsScreen({ onOpenDraft, onNewInvoice, onViewInvoices
                     const meta = metaParts.join(" · ");
                     return meta ? <Text style={styles.cardMeta}>{meta}</Text> : null;
                   })()}
-                  <Text style={styles.cardDate}>Updated {formatDate(item.updated_at)}</Text>
+                  <Text style={styles.cardDate}>{t.updated} {formatDate(item.updated_at, lang)}</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => deleteDraft(item.id)}

@@ -13,12 +13,13 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
+import { useLanguage } from "../lib/language";
 import { findLogo, keepLogo } from "../lib/logo";
 import * as ImagePicker from "expo-image-picker";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import { LANGS, STRINGS } from "../lib/strings";
 import { supabase } from "../lib/supabase";
-import { showInterstitial, showRewarded } from "../lib/ads";
 import TopBar from "../components/TopBar";
 
 type LineItem = { description: string; quantity: string; rate: string };
@@ -58,7 +59,14 @@ function todayIso() {
   return `${y}-${m}-${dd}`;
 }
 
+// Phone keypads in many countries have a comma where the US has a point
+function decimal(text: string): string {
+  return text.replace(",", ".");
+}
+
+// Dashes are for US numbers. Leave numbers with a country code as they were typed.
 function formatPhone(text: string): string {
+  if (text.trim().startsWith("+")) return text;
   const digits = text.replace(/\D/g, "").slice(0, 10);
   if (digits.length <= 3) return digits;
   if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
@@ -66,6 +74,8 @@ function formatPhone(text: string): string {
 }
 
 export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts, onViewInvoices, loadDraftId, loadDraftPayload, loadInvoiceId, isLoggedIn }: Props) {
+  const { t, lang, pdfLang, setPdfLang } = useLanguage();
+  const phoneText = (text: string) => (lang === "en" ? formatPhone(text) : text);
   const [businessName, setBusinessName] = useState("");
   const [businessEmail, setBusinessEmail] = useState("");
   const [businessPhone, setBusinessPhone] = useState("");
@@ -86,7 +96,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
   const [items, setItems] = useState<LineItem[]>([defaultItem()]);
   const [exporting, setExporting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveLabel, setSaveLabel] = useState("Save invoice");
+  const [saveLabel, setSaveLabel] = useState<"saveInvoice" | "saving" | "savedInDrafts">("saveInvoice");
   const [status, setStatus] = useState("");
   const [userEmail, setUserEmail] = useState("");
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
@@ -284,7 +294,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
   }
 
   async function loadInvoiceRecord(id: string) {
-    setStatus("Loading invoice...");
+    setStatus(t.loadingInvoice);
     try {
       const { data, error } = await supabase
         .from("invoices")
@@ -292,7 +302,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
         .eq("id", id)
         .single();
       if (error || !data) {
-        setStatus("Could not load invoice. " + (error?.message || "Not found."));
+        setStatus(t.loadInvoiceFailed);
         setTimeout(() => setStatus(""), 5000);
         return;
       }
@@ -319,7 +329,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
       setStatus("");
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      setStatus("Could not load invoice: " + msg);
+      setStatus(`${t.loadInvoiceFailed} (${msg})`);
       setTimeout(() => setStatus(""), 5000);
     }
   }
@@ -357,7 +367,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
         localUri = await keepLogo(result.assets[0].uri);
       } catch (e) {
         Sentry.captureException(e, { tags: { location: "pickLogo" } });
-        setStatus("Couldn't save that logo. Please try again.");
+        setStatus(t.logoFailed);
         setTimeout(() => setStatus(""), 5000);
         return;
       }
@@ -365,7 +375,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
       scheduleLocalProfileSave();
       const { data: signedIn } = await supabase.auth.getSession();
       if (!signedIn.session) return;
-      setStatus("Uploading logo...");
+      setStatus(t.logoUploading);
       const uploadedUrl = await uploadLogoToStorage(localUri);
       if (uploadedUrl) {
         setLogoUrl(uploadedUrl);
@@ -381,16 +391,16 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
             .single();
           if (existing) {
             const { error: updateErr } = await supabase.from("invoice_business_profiles").update({ logo_url: uploadedUrl }).eq("user_id", user.id);
-            if (updateErr) setStatus(`Logo DB error: ${updateErr.code} — ${updateErr.message}`);
-            else setStatus("Logo saved.");
+            if (updateErr) setStatus(`${t.logoFailed} (${updateErr.code})`);
+            else setStatus(t.logoSaved);
           } else {
             const { error: insertErr } = await supabase.from("invoice_business_profiles").insert({ user_id: user.id, logo_url: uploadedUrl });
-            if (insertErr) setStatus(`Logo DB error: ${insertErr.code} — ${insertErr.message}`);
-            else setStatus("Logo saved.");
+            if (insertErr) setStatus(`${t.logoFailed} (${insertErr.code})`);
+            else setStatus(t.logoSaved);
           }
         }
       } else {
-        setStatus("Logo saved on this device. It couldn't be uploaded to your account.");
+        setStatus(t.logoOnlyHere);
       }
       setTimeout(() => setStatus(""), 3000);
     }
@@ -556,6 +566,7 @@ export default function CreateInvoiceScreen({ onSignOut, onSignIn, onViewDrafts,
   }
 
   async function buildInvoiceHtml(): Promise<string> {
+    const words = STRINGS[pdfLang];
     const sym = CURRENCY_SYMBOLS[currency];
     const { subtotal, discountAmt, taxAmt, total } = calcTotals(items, taxRate, discount);
     const rows = items.map((item) => {
@@ -585,22 +596,22 @@ td{padding:8px 0;border-bottom:1px solid #e8e0d6;font-size:14px}
 .notes{margin-top:32px;font-size:13px;color:#675f58;white-space:pre-line}
 .footer{margin-top:48px;border-top:1px solid #e8e0d6;padding-top:12px;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#9a8f87;text-align:center}`;
 
-    return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><style>${css}</style></head><body>
-<div class="header"><div><h1>Invoice</h1>${invoiceNumber ? `<p class="meta">${invoiceNumber}</p>` : ""}</div>
-<div style="text-align:right">${issueDate ? `<p class="meta">Issued: ${issueDate}</p>` : ""}${dueDate ? `<p class="meta">Due: ${dueDate}</p>` : ""}</div></div>
+    return `<!DOCTYPE html><html lang="${pdfLang}"><head><meta charset="UTF-8"/><style>${css}</style></head><body>
+<div class="header"><div><h1>${words.invoice}</h1>${invoiceNumber ? `<p class="meta">${invoiceNumber}</p>` : ""}</div>
+<div style="text-align:right">${issueDate ? `<p class="meta">${words.issued}: ${issueDate}</p>` : ""}${dueDate ? `<p class="meta">${words.due}: ${dueDate}</p>` : ""}</div></div>
 <div class="parties">
-<div class="party"><h3>From</h3>${resolvedLogo ? `<img src="${resolvedLogo}" style="max-height:50px;max-width:140px;object-fit:contain;display:block;margin-bottom:6px"/>` : ""}${businessName ? `<p><strong>${businessName}</strong></p>` : ""}${businessEmail ? `<p>${businessEmail}</p>` : ""}${businessPhone ? `<p>${businessPhone}</p>` : ""}${businessWebsite ? `<p>${businessWebsite}</p>` : ""}${businessAddress ? `<p>${businessAddress.replace(/\n/g, "<br/>")}</p>` : ""}</div>
-<div class="party"><h3>To</h3>${clientName ? `<p><strong>${clientName}</strong></p>` : ""}${clientEmail ? `<p>${clientEmail}</p>` : ""}${clientPhone ? `<p>${clientPhone}</p>` : ""}${clientAddress ? `<p>${clientAddress.replace(/\n/g, "<br/>")}</p>` : ""}</div>
+<div class="party"><h3>${words.from}</h3>${resolvedLogo ? `<img src="${resolvedLogo}" style="max-height:50px;max-width:140px;object-fit:contain;display:block;margin-bottom:6px"/>` : ""}${businessName ? `<p><strong>${businessName}</strong></p>` : ""}${businessEmail ? `<p>${businessEmail}</p>` : ""}${businessPhone ? `<p>${businessPhone}</p>` : ""}${businessWebsite ? `<p>${businessWebsite}</p>` : ""}${businessAddress ? `<p>${businessAddress.replace(/\n/g, "<br/>")}</p>` : ""}</div>
+<div class="party"><h3>${words.to}</h3>${clientName ? `<p><strong>${clientName}</strong></p>` : ""}${clientEmail ? `<p>${clientEmail}</p>` : ""}${clientPhone ? `<p>${clientPhone}</p>` : ""}${clientAddress ? `<p>${clientAddress.replace(/\n/g, "<br/>")}</p>` : ""}</div>
 </div>
-<table><thead><tr><th>Description</th><th style="text-align:center">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows}</tbody></table>
+<table><thead><tr><th>${words.description}</th><th style="text-align:center">${words.quantity}</th><th style="text-align:right">${words.rate}</th><th style="text-align:right">${words.total}</th></tr></thead><tbody>${rows}</tbody></table>
 <div style="display:flex;justify-content:flex-end"><table class="totals">
-<tr><td>Subtotal</td><td>${sym}${subtotal.toFixed(2)}</td></tr>
-${discountAmt > 0 ? `<tr><td>Discount</td><td>−${sym}${discountAmt.toFixed(2)}</td></tr>` : ""}
-${taxAmt > 0 ? `<tr><td>Tax (${taxRate}%)</td><td>${sym}${taxAmt.toFixed(2)}</td></tr>` : ""}
-<tr class="grand"><td>Total (${currency})</td><td>${sym}${total.toFixed(2)}</td></tr>
+<tr><td>${words.subtotal}</td><td>${sym}${subtotal.toFixed(2)}</td></tr>
+${discountAmt > 0 ? `<tr><td>${words.discount}</td><td>−${sym}${discountAmt.toFixed(2)}</td></tr>` : ""}
+${taxAmt > 0 ? `<tr><td>${words.tax} (${taxRate}%)</td><td>${sym}${taxAmt.toFixed(2)}</td></tr>` : ""}
+<tr class="grand"><td>${words.total} (${currency})</td><td>${sym}${total.toFixed(2)}</td></tr>
 </table></div>
-${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
-<div class="footer">Free Invoice Maker | FreeSurf Invoices</div>
+${notes ? `<div class="notes"><strong>${words.notes}</strong><br/>${notes}</div>` : ""}
+<div class="footer">${words.madeWith} | FreeSurf Invoices</div>
 </body></html>`;
   }
 
@@ -748,7 +759,6 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
       try {
         await saveInvoiceRecord(totalCents);
         invoiceSavedOk = true;
-        showInterstitial();
       } catch (e: unknown) {
         // Silent — local save is the fallback
         console.log("Cloud invoice save skipped (offline):", e instanceof Error ? e.message : String(e));
@@ -780,12 +790,11 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
       } catch (e) {
         // Non-fatal — use the temp URI as-is
       }
-      showRewarded();
       await Sharing.shareAsync(shareUri, { mimeType: "application/pdf", dialogTitle: safeName + ".pdf", UTI: "com.adobe.pdf" });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.toLowerCase().includes("dismiss") && !msg.toLowerCase().includes("cancel")) {
-        setStatus("Export failed: " + msg);
+        setStatus(`${t.exportFailed} ${msg}`);
         setTimeout(() => setStatus(""), 6000);
       }
     }
@@ -839,12 +848,13 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
 
   const { subtotal, discountAmt, taxAmt, total } = calcTotals(items, taxRate, discount);
   const sym = CURRENCY_SYMBOLS[currency];
+  const words = STRINGS[pdfLang];
   const hasBreakdown = discountAmt > 0 || taxAmt > 0;
 
   return (
     <View style={styles.root}>
       <View style={styles.topbarWrap}>
-        <TopBar activeScreen="invoice" onNewInvoice={() => {}} onDrafts={onViewDrafts ?? (() => {})} onInvoices={onViewInvoices ?? (() => {})} onSignIn={onSignIn ?? (() => {})} onSignOut={handleSignOut} isLoggedIn={isLoggedIn ?? false} />
+        <TopBar activeScreen="invoice" onNewInvoice={() => {}} onDrafts={onViewDrafts ?? (() => {})} onInvoices={onViewInvoices ?? (() => {})} onSignIn={onSignIn} onSignOut={handleSignOut} isLoggedIn={isLoggedIn ?? false} />
       </View>
       <ScrollView style={styles.scrollArea} contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
 
@@ -852,7 +862,7 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
       {status ? <Text style={styles.autoSaveStatus} numberOfLines={2}>{status}</Text> : null}
 
       <Pressable style={styles.newInvoiceBtn} onPress={resetForm}>
-        <Text style={styles.newInvoiceBtnLabel}>+ New invoice</Text>
+        <Text style={styles.newInvoiceBtnLabel}>+ {t.newInvoice}</Text>
       </Pressable>
 
       <View style={styles.invoiceNumberStepper}>
@@ -866,33 +876,33 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
         </Pressable>
       </View>
 
-      <Text style={styles.sectionTitle}>Your business</Text>
-      <TextInput style={styles.input} placeholder="Business name" placeholderTextColor="#9a8f87" value={businessName} onChangeText={(v) => { setBusinessName(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
-      <TextInput style={styles.input} placeholder="Email" placeholderTextColor="#9a8f87" keyboardType="email-address" autoCapitalize="none" value={businessEmail} onChangeText={(v) => { setBusinessEmail(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
-      <TextInput style={styles.input} placeholder="Phone (555-555-5555)" placeholderTextColor="#9a8f87" keyboardType="phone-pad" value={businessPhone} onChangeText={(v) => { setBusinessPhone(formatPhone(v)); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} maxLength={12} />
-      <TextInput style={styles.input} placeholder="Website" placeholderTextColor="#9a8f87" autoCapitalize="none" keyboardType="url" value={businessWebsite} onChangeText={(v) => { setBusinessWebsite(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
-      <TextInput style={[styles.input, styles.textarea]} placeholder="Address" placeholderTextColor="#9a8f87" multiline value={businessAddress} onChangeText={(v) => { setBusinessAddress(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
+      <Text style={styles.sectionTitle}>{t.yourBusiness}</Text>
+      <TextInput style={styles.input} placeholder={t.businessName} placeholderTextColor="#9a8f87" value={businessName} onChangeText={(v) => { setBusinessName(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
+      <TextInput style={styles.input} placeholder={t.email} placeholderTextColor="#9a8f87" keyboardType="email-address" autoCapitalize="none" value={businessEmail} onChangeText={(v) => { setBusinessEmail(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
+      <TextInput style={styles.input} placeholder={lang === "en" ? `${t.phone} (555-555-5555)` : t.phone} placeholderTextColor="#9a8f87" keyboardType="phone-pad" value={businessPhone} onChangeText={(v) => { setBusinessPhone(phoneText(v)); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} maxLength={24} />
+      <TextInput style={styles.input} placeholder={t.website} placeholderTextColor="#9a8f87" autoCapitalize="none" keyboardType="url" value={businessWebsite} onChangeText={(v) => { setBusinessWebsite(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
+      <TextInput style={[styles.input, styles.textarea]} placeholder={t.address} placeholderTextColor="#9a8f87" multiline value={businessAddress} onChangeText={(v) => { setBusinessAddress(v); scheduleAutoSave(); scheduleProfileSave(); scheduleLocalProfileSave(); }} />
       <Pressable style={styles.chooseLogoBtn} onPress={pickLogo}>
-        <Text style={styles.chooseLogoBtnLabel}>{logoUrl ? "Change logo" : "Choose logo"}</Text>
+        <Text style={styles.chooseLogoBtnLabel}>{logoUrl ? t.changeLogo : t.chooseLogo}</Text>
       </Pressable>
       {logoUrl ? (
         <View style={styles.logoRow}>
           <Image source={{ uri: logoUrl }} style={styles.logoPreview} resizeMode="contain" />
           <Pressable onPress={() => { setLogoUrl(""); scheduleAutoSave(); }} style={styles.removeLogoBtn}>
-            <Text style={styles.removeLogoBtnLabel}>Remove</Text>
+            <Text style={styles.removeLogoBtnLabel}>{t.remove}</Text>
           </Pressable>
         </View>
       ) : null}
 
-      <Text style={styles.sectionTitle}>Client</Text>
-      <TextInput style={styles.input} placeholder="Client name" placeholderTextColor="#9a8f87" value={clientName} onChangeText={(v) => { setClientName(v); scheduleAutoSave(); }} />
-      <TextInput style={styles.input} placeholder="Client email" placeholderTextColor="#9a8f87" keyboardType="email-address" autoCapitalize="none" value={clientEmail} onChangeText={(v) => { setClientEmail(v); scheduleAutoSave(); }} />
-      <TextInput style={styles.input} placeholder="Client phone (555-555-5555)" placeholderTextColor="#9a8f87" keyboardType="phone-pad" value={clientPhone} onChangeText={(v) => { setClientPhone(formatPhone(v)); scheduleAutoSave(); }} maxLength={12} />
-      <TextInput style={[styles.input, styles.textarea]} placeholder="Client address" placeholderTextColor="#9a8f87" multiline value={clientAddress} onChangeText={(v) => { setClientAddress(v); scheduleAutoSave(); }} />
+      <Text style={styles.sectionTitle}>{t.client}</Text>
+      <TextInput style={styles.input} placeholder={t.clientName} placeholderTextColor="#9a8f87" value={clientName} onChangeText={(v) => { setClientName(v); scheduleAutoSave(); }} />
+      <TextInput style={styles.input} placeholder={t.clientEmail} placeholderTextColor="#9a8f87" keyboardType="email-address" autoCapitalize="none" value={clientEmail} onChangeText={(v) => { setClientEmail(v); scheduleAutoSave(); }} />
+      <TextInput style={styles.input} placeholder={lang === "en" ? `${t.clientPhone} (555-555-5555)` : t.clientPhone} placeholderTextColor="#9a8f87" keyboardType="phone-pad" value={clientPhone} onChangeText={(v) => { setClientPhone(phoneText(v)); scheduleAutoSave(); }} maxLength={24} />
+      <TextInput style={[styles.input, styles.textarea]} placeholder={t.clientAddress} placeholderTextColor="#9a8f87" multiline value={clientAddress} onChangeText={(v) => { setClientAddress(v); scheduleAutoSave(); }} />
 
-      <Text style={styles.sectionTitle}>Invoice details</Text>
-      <TextInput style={styles.input} placeholder="Issue date (YYYY-MM-DD)" placeholderTextColor="#9a8f87" value={issueDate} onChangeText={(v) => { setIssueDate(v); scheduleAutoSave(); }} />
-      <TextInput style={styles.input} placeholder="Due date (YYYY-MM-DD)" placeholderTextColor="#9a8f87" value={dueDate} onChangeText={(v) => { setDueDate(v); scheduleAutoSave(); }} />
+      <Text style={styles.sectionTitle}>{t.invoiceDetails}</Text>
+      <TextInput style={styles.input} placeholder={t.issueDate} placeholderTextColor="#9a8f87" value={issueDate} onChangeText={(v) => { setIssueDate(v); scheduleAutoSave(); }} />
+      <TextInput style={styles.input} placeholder={t.dueDate} placeholderTextColor="#9a8f87" value={dueDate} onChangeText={(v) => { setDueDate(v); scheduleAutoSave(); }} />
 
       <View style={styles.currencyRow}>
         {CURRENCIES.map((c) => (
@@ -903,17 +913,17 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
       </View>
 
       <View style={styles.twoUp}>
-        <TextInput style={[styles.input, styles.twoUpField]} placeholder="Tax rate %" placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={taxRate} onChangeText={(v) => { setTaxRate(v); scheduleAutoSave(); }} />
-        <TextInput style={[styles.input, styles.twoUpField]} placeholder="Discount" placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={discount} onChangeText={(v) => { setDiscount(v); scheduleAutoSave(); }} />
+        <TextInput style={[styles.input, styles.twoUpField]} placeholder={t.taxRate} placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={taxRate} onChangeText={(v) => { setTaxRate(decimal(v)); scheduleAutoSave(); }} />
+        <TextInput style={[styles.input, styles.twoUpField]} placeholder={t.discount} placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={discount} onChangeText={(v) => { setDiscount(decimal(v)); scheduleAutoSave(); }} />
       </View>
 
-      <Text style={styles.sectionTitle}>Line items</Text>
+      <Text style={styles.sectionTitle}>{t.lineItems}</Text>
       {items.map((item, index) => (
         <View key={index} style={styles.lineItem}>
-          <TextInput style={styles.input} placeholder="Description" placeholderTextColor="#9a8f87" value={item.description} onChangeText={(v) => updateItem(index, "description", v)} />
+          <TextInput style={styles.input} placeholder={t.description} placeholderTextColor="#9a8f87" value={item.description} onChangeText={(v) => updateItem(index, "description", v)} />
           <View style={styles.lineRow}>
-            <TextInput style={[styles.input, styles.lineQty]} placeholder="Qty" placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={item.quantity} onChangeText={(v) => updateItem(index, "quantity", v)} />
-            <TextInput style={[styles.input, styles.lineRate]} placeholder="Rate" placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={item.rate} onChangeText={(v) => updateItem(index, "rate", v)} />
+            <TextInput style={[styles.input, styles.lineQty]} placeholder={t.quantity} placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={item.quantity} onChangeText={(v) => updateItem(index, "quantity", decimal(v))} />
+            <TextInput style={[styles.input, styles.lineRate]} placeholder={t.rate} placeholderTextColor="#9a8f87" keyboardType="decimal-pad" value={item.rate} onChangeText={(v) => updateItem(index, "rate", decimal(v))} />
             <Text style={styles.lineTotal}>{sym}{((parseFloat(item.quantity) || 0) * (parseFloat(item.rate) || 0)).toFixed(2)}</Text>
             {items.length > 1 && (
               <Pressable onPress={() => removeItem(index)} style={styles.removeBtn}>
@@ -925,40 +935,49 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
       ))}
 
       <Pressable style={styles.addItemBtn} onPress={addItem}>
-        <Text style={styles.addItemLabel}>+ Add item</Text>
+        <Text style={styles.addItemLabel}>+ {t.addItem}</Text>
       </Pressable>
 
-      <Text style={styles.sectionTitle}>Notes</Text>
-      <TextInput style={[styles.input, styles.notesInput]} placeholder="Payment terms, bank details, etc." placeholderTextColor="#9a8f87" multiline value={notes} onChangeText={(v) => { setNotes(v); scheduleAutoSave(); }} />
+      <Text style={styles.sectionTitle}>{t.notes}</Text>
+      <TextInput style={[styles.input, styles.notesInput]} placeholder={t.notesHint} placeholderTextColor="#9a8f87" multiline value={notes} onChangeText={(v) => { setNotes(v); scheduleAutoSave(); }} />
 
       <View style={styles.totalsBlock}>
         {hasBreakdown && (
           <>
-            <View style={styles.totalRow}><Text style={styles.subLabel}>Subtotal</Text><Text style={styles.subAmt}>{sym}{subtotal.toFixed(2)}</Text></View>
-            {discountAmt > 0 && <View style={styles.totalRow}><Text style={styles.subLabel}>Discount</Text><Text style={styles.subAmt}>−{sym}{discountAmt.toFixed(2)}</Text></View>}
-            {taxAmt > 0 && <View style={styles.totalRow}><Text style={styles.subLabel}>Tax ({taxRate}%)</Text><Text style={styles.subAmt}>{sym}{taxAmt.toFixed(2)}</Text></View>}
+            <View style={styles.totalRow}><Text style={styles.subLabel}>{t.subtotal}</Text><Text style={styles.subAmt}>{sym}{subtotal.toFixed(2)}</Text></View>
+            {discountAmt > 0 && <View style={styles.totalRow}><Text style={styles.subLabel}>{t.discount}</Text><Text style={styles.subAmt}>−{sym}{discountAmt.toFixed(2)}</Text></View>}
+            {taxAmt > 0 && <View style={styles.totalRow}><Text style={styles.subLabel}>{t.tax} ({taxRate}%)</Text><Text style={styles.subAmt}>{sym}{taxAmt.toFixed(2)}</Text></View>}
           </>
         )}
         <View style={[styles.totalRow, hasBreakdown && styles.totalRowFinal]}>
-          <Text style={styles.totalLabel}>Total</Text>
+          <Text style={styles.totalLabel}>{t.total}</Text>
           <Text style={styles.totalAmount}>{sym}{total.toFixed(2)}</Text>
         </View>
+      </View>
+
+      <Text style={styles.sectionTitle}>{t.pdfLanguage}</Text>
+      <View style={styles.currencyRow}>
+        {LANGS.map(({ code, name }) => (
+          <Pressable key={code} style={[styles.currencyChip, pdfLang === code && styles.currencyChipActive]} onPress={() => setPdfLang(code)} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: pdfLang === code }}>
+            <Text style={[styles.currencyLabel, pdfLang === code && styles.currencyLabelActive]}>{code.slice(0, 2).toUpperCase()}</Text>
+          </Pressable>
+        ))}
       </View>
 
       <View style={styles.previewCard}>
           <View style={styles.previewHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.previewTitle}>Invoice</Text>
+              <Text style={styles.previewTitle}>{words.invoice}</Text>
               {invoiceNumber ? <Text style={styles.previewMeta}>{invoiceNumber}</Text> : null}
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              {issueDate ? <Text style={styles.previewMeta}>Issued: {issueDate}</Text> : null}
-              {dueDate ? <Text style={styles.previewMeta}>Due: {dueDate}</Text> : null}
+              {issueDate ? <Text style={styles.previewMeta}>{words.issued}: {issueDate}</Text> : null}
+              {dueDate ? <Text style={styles.previewMeta}>{words.due}: {dueDate}</Text> : null}
             </View>
           </View>
           <View style={styles.previewParties}>
             <View style={styles.previewParty}>
-              <Text style={styles.previewPartyLabel}>FROM</Text>
+              <Text style={styles.previewPartyLabel}>{words.from.toUpperCase()}</Text>
               {logoUrl ? <Image source={{ uri: logoUrl }} style={styles.previewLogo} resizeMode="contain" /> : null}
               {businessName ? <Text style={styles.previewPartyName}>{businessName}</Text> : null}
               {businessEmail ? <Text style={styles.previewPartySub}>{businessEmail}</Text> : null}
@@ -967,7 +986,7 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
               {businessAddress ? <Text style={styles.previewPartySub}>{businessAddress}</Text> : null}
             </View>
             <View style={styles.previewParty}>
-              <Text style={styles.previewPartyLabel}>TO</Text>
+              <Text style={styles.previewPartyLabel}>{words.to.toUpperCase()}</Text>
               {clientName ? <Text style={styles.previewPartyName}>{clientName}</Text> : null}
               {clientEmail ? <Text style={styles.previewPartySub}>{clientEmail}</Text> : null}
               {clientPhone ? <Text style={styles.previewPartySub}>{clientPhone}</Text> : null}
@@ -975,9 +994,9 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
           </View>
           <View style={styles.previewDivider} />
           <View style={styles.previewItemsHeader}>
-            <Text style={[styles.previewItemCol, { flex: 2 }]}>Description</Text>
-            <Text style={[styles.previewItemCol, { width: 40, textAlign: "center" }]}>Qty</Text>
-            <Text style={[styles.previewItemCol, { width: 70, textAlign: "right" }]}>Amount</Text>
+            <Text style={[styles.previewItemCol, { flex: 2 }]}>{words.description}</Text>
+            <Text style={[styles.previewItemCol, { width: 40, textAlign: "center" }]}>{words.quantity}</Text>
+            <Text style={[styles.previewItemCol, { width: 70, textAlign: "right" }]}>{words.amount}</Text>
           </View>
           {items.map((item, idx) => (
             <View key={idx} style={styles.previewItemRow}>
@@ -989,32 +1008,32 @@ ${notes ? `<div class="notes"><strong>Notes</strong><br/>${notes}</div>` : ""}
           <View style={styles.previewDivider} />
           {hasBreakdown && (
             <>
-              <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>Subtotal</Text><Text style={styles.previewTotVal}>{sym}{subtotal.toFixed(2)}</Text></View>
-              {discountAmt > 0 && <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>Discount</Text><Text style={styles.previewTotVal}>−{sym}{discountAmt.toFixed(2)}</Text></View>}
-              {taxAmt > 0 && <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>Tax ({taxRate}%)</Text><Text style={styles.previewTotVal}>{sym}{taxAmt.toFixed(2)}</Text></View>}
+              <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>{words.subtotal}</Text><Text style={styles.previewTotVal}>{sym}{subtotal.toFixed(2)}</Text></View>
+              {discountAmt > 0 && <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>{words.discount}</Text><Text style={styles.previewTotVal}>−{sym}{discountAmt.toFixed(2)}</Text></View>}
+              {taxAmt > 0 && <View style={styles.previewTotRow}><Text style={styles.previewTotLabel}>{words.tax} ({taxRate}%)</Text><Text style={styles.previewTotVal}>{sym}{taxAmt.toFixed(2)}</Text></View>}
             </>
           )}
           <View style={[styles.previewTotRow, { borderTopWidth: 1, borderTopColor: "#1f1a17", marginTop: 4, paddingTop: 8 }]}>
-            <Text style={[styles.previewTotLabel, { fontWeight: "700", color: "#1f1a17" }]}>Total ({currency})</Text>
+            <Text style={[styles.previewTotLabel, { fontWeight: "700", color: "#1f1a17" }]}>{words.total} ({currency})</Text>
             <Text style={[styles.previewTotVal, { fontWeight: "700", color: "#0d6b61", fontSize: 15 }]}>{sym}{total.toFixed(2)}</Text>
           </View>
           {notes ? <Text style={styles.previewNotes}>{notes}</Text> : null}
-          <Text style={styles.previewBrand}>Free Invoice Maker | FreeSurf Invoices</Text>
+          <Text style={styles.previewBrand}>{words.madeWith} | FreeSurf Invoices</Text>
       </View>
 
-      <Pressable style={styles.saveButton} onPress={async () => { setSaving(true); setSaveLabel("Saving..."); await saveDraft(false); setSaving(false); setSaveLabel("Updated in Drafts"); setTimeout(() => setSaveLabel("Save invoice"), 2500); }} disabled={saving}>
-        <Text style={styles.saveButtonLabel}>{saveLabel}</Text>
+      <Pressable style={styles.saveButton} onPress={async () => { setSaving(true); setSaveLabel("saving"); await saveDraft(false); setSaving(false); setSaveLabel("savedInDrafts"); setTimeout(() => setSaveLabel("saveInvoice"), 2500); }} disabled={saving}>
+        <Text style={styles.saveButtonLabel}>{t[saveLabel]}</Text>
       </Pressable>
 
       <Pressable style={styles.button} onPress={downloadInvoice} disabled={exporting}>
-        {exporting ? <ActivityIndicator color="#fffdf8" /> : <Text style={styles.buttonLabel}>Download invoice</Text>}
+        {exporting ? <ActivityIndicator color="#fffdf8" /> : <Text style={styles.buttonLabel}>{t.downloadInvoice}</Text>}
       </Pressable>
 
       <View style={styles.legalLinks}>
         <Text style={styles.legalText}>
-          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/privacy")}>Privacy Policy</Text>
+          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/privacy")}>{t.privacy}</Text>
           {" · "}
-          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/terms")}>Terms of Service</Text>
+          <Text style={styles.legalLink} onPress={() => Linking.openURL("https://free.surf/terms")}>{t.terms}</Text>
         </Text>
       </View>
 
@@ -1041,7 +1060,7 @@ const styles = StyleSheet.create({
   invoiceNumberValue: { fontSize: 16, fontWeight: "700", color: "#1f1a17", backgroundColor: "#fffdf8", borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#d8cfc3", paddingHorizontal: 16, paddingVertical: 11, minWidth: 60, textAlign: "center" },
   input: { backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#d8cfc3", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: "#1f1a17" },
   textarea: { minHeight: 72, textAlignVertical: "top" },
-  currencyRow: { flexDirection: "row", gap: 8 },
+  currencyRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   currencyChip: { borderWidth: 1, borderColor: "#d8cfc3", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#fffdf8" },
   currencyChipActive: { backgroundColor: "#0d6b61", borderColor: "#0d6b61" },
   currencyLabel: { fontSize: 13, color: "#675f58", fontWeight: "600" },

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
+import { useLanguage } from "../lib/language";
 import { supabase } from "../lib/supabase";
 import TopBar from "../components/TopBar";
 
@@ -27,7 +28,7 @@ type Invoice = {
 type Props = {
   onNewInvoice: () => void;
   onDrafts: () => void;
-  onSignIn: () => void;
+  onSignIn?: () => void;
   onSignOut: () => void;
   onEditInvoice: (id: string) => void;
   onOpenLocalInvoice: (payload: Record<string, unknown>) => void;
@@ -42,12 +43,12 @@ const STATUS_COLORS: Record<string, string> = {
   void: "#9a8f87",
 };
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null, lang: string) {
   if (!value) return "";
   // Parse as local date — new Date("YYYY-MM-DD") is UTC midnight which shows the
   // previous day in negative-offset timezones.
   const [y, mo, d] = value.split("-").map(Number);
-  return new Date(y, mo - 1, d).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  return new Date(y, mo - 1, d).toLocaleDateString(lang, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function formatMoney(cents: number | null, currency: string | null) {
@@ -57,6 +58,10 @@ function formatMoney(cents: number | null, currency: string | null) {
 }
 
 export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSignOut, onEditInvoice, onOpenLocalInvoice, isLoggedIn }: Props) {
+  const { t, lang } = useLanguage();
+  const statusLabels: Record<string, string> = {
+    draft: t.statusDraft, sent: t.statusSent, paid: t.statusPaid, overdue: t.statusOverdue, void: t.statusVoid,
+  };
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -113,7 +118,7 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
         .neq("status", "draft")
         .order("created_at", { ascending: false });
 
-      if (error) setLoadError(`Load error: ${error.code} — ${error.message}`);
+      if (error) setLoadError(`${t.loadInvoicesFailed} (${error.code})`);
       const cloudInvoices = (data as unknown as Invoice[]) || [];
 
       // Merge: deduplicate by invoice_number, preferring cloud version
@@ -129,11 +134,11 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
 
   function confirmDeleteInvoice(id: string) {
     Alert.alert(
-      "Delete invoice",
-      "This will permanently delete the invoice and its line items. This cannot be undone.",
+      t.deleteInvoice,
+      t.deleteInvoiceBody,
       [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => deleteInvoice(id) },
+        { text: t.cancel, style: "cancel" },
+        { text: t.delete, style: "destructive", onPress: () => deleteInvoice(id) },
       ]
     );
   }
@@ -176,11 +181,11 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
           isLoggedIn={isLoggedIn}
         />
       </View>
-      <Text style={styles.heading}>Previous invoices</Text>
+      <Text style={styles.heading}>{t.previousInvoices}</Text>
       {loadError ? <Text style={{ color: "#c0392b", marginHorizontal: 20, marginBottom: 8, fontSize: 13 }}>{loadError}</Text> : null}
       {invoices.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>No saved invoices yet. Download a PDF from the invoice editor and it will appear here.</Text>
+          <Text style={styles.emptyText}>{t.noInvoices}</Text>
         </View>
       ) : (
         <FlatList
@@ -195,10 +200,10 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
               <View style={styles.card}>
                 <Pressable
                   style={({ pressed }) => [styles.cardBody, pressed && { opacity: 0.7, backgroundColor: "rgba(13,107,97,0.04)" }]}
-                  onPress={() => isLocal ? (item.payload ? onOpenLocalInvoice(item.payload) : Alert.alert("Local invoice", "This invoice is saved locally on your device. Sign in to sync and edit across devices.")) : onEditInvoice(item.id)}
+                  onPress={() => isLocal ? (item.payload ? onOpenLocalInvoice(item.payload) : Alert.alert(t.localInvoice, t.localInvoiceBody)) : onEditInvoice(item.id)}
                 >
                     <View style={styles.cardHeader}>
-                      <Text style={styles.cardTitle}>{item.invoice_number || "Invoice"}</Text>
+                      <Text style={styles.cardTitle}>{item.invoice_number || t.invoice}</Text>
                       {item.total_cents != null && (
                         <Text style={styles.cardAmount}>{formatMoney(item.total_cents, item.currency)}</Text>
                       )}
@@ -207,10 +212,10 @@ export default function InvoicesScreen({ onNewInvoice, onDrafts, onSignIn, onSig
                       <Text style={styles.cardMeta}>{item.client.client_name}</Text>
                     ) : null}
                     <View style={styles.cardFooter}>
-                      {item.issue_date ? <Text style={styles.cardDate}>{formatDate(item.issue_date)}</Text> : null}
+                      {item.issue_date ? <Text style={styles.cardDate}>{formatDate(item.issue_date, lang)}</Text> : null}
                       <View style={[styles.badge, { backgroundColor: statusColor + "22" }]}>
                         <Text style={[styles.badgeText, { color: statusColor }]}>
-                          {statusKey.charAt(0).toUpperCase() + statusKey.slice(1)}
+                          {statusLabels[statusKey] ?? statusKey}
                         </Text>
                       </View>
                     </View>
