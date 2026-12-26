@@ -1493,7 +1493,7 @@ function renderPreview() {
   const clientEmail = state.clientEmail ? `<p>${escapeHtml(state.clientEmail)}</p>` : "";
   const invoiceFooterMarkup = `
     <div class="preview-footer">
-      <a class="preview-print-brand" href="https://invoices.freesurf.tools/">Free Invoice Maker | FreeSurf Invoices</a>
+      <a class="preview-print-brand" href="https://free.surf/invoices">Free Invoice Maker | FreeSurf Invoices</a>
       ${invoiceNumber ? `<p class="preview-invoice-number">${invoiceNumber}</p>` : ""}
     </div>`;
   const notesMarkup = state.notes.trim().length > 0
