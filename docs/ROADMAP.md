@@ -9,6 +9,7 @@ What each age group can do: [AGE_GROUPS.md](AGE_GROUPS.md).
 - [x] Keep working normally when there's no answer (old phone, declined, error).
 - [x] Under 13: the invoice maker works, but no account or newsletter sign-up. Under 18: no newsletter sign-up.
 - [x] iOS: age range entitlement in `app.json`.
+- [x] One newsletter page (FeedFree Digest and FreeSurf updates) after the language page, no account needed. Terms page removed.
 - [ ] Android: request Play Age Signals access in Play Console.
 - [x] Remove the tracking (ATT) prompt and its text in `app.json`.
 - [x] Remove the AdMob package until 1.2.

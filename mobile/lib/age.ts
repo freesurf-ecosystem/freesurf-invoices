@@ -16,20 +16,26 @@ function toGroup({ lowerBound, upperBound }: AgeRange.AgeRangeResponse): AgeGrou
   return from >= 13 ? "13-15" : "under13";
 }
 
-function phoneIsInUS(): boolean {
-  return /[-_]US\b/i.test(Intl.DateTimeFormat().resolvedOptions().locale);
+// The region setting alone misses people in California whose phone is set to, say, Spanish (Mexico).
+function phoneMayBeInUS(): boolean {
+  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return /[-_]US\b/i.test(locale) || timeZone === "America/Los_Angeles";
 }
 
-async function askPhone(): Promise<AgeGroup> {
+/** Null means the person was never really asked, so ask again on the next launch. */
+async function askPhone(): Promise<AgeGroup | null> {
   if (Platform.OS === "ios") {
     // Before iOS 26 there is nothing to ask, and the package answers "18" for everyone.
-    if (parseInt(String(Platform.Version), 10) < 26) return "unknown";
+    if (parseInt(String(Platform.Version), 10) < 26) return null;
     // Apple doesn't list every state yet, so also ask on any phone set to the US.
     const required = await AgeRange.isEligibleForAgeFeaturesAsync().catch(() => null);
-    if (required !== true && !phoneIsInUS()) return "unknown";
+    if (required !== true && !phoneMayBeInUS()) return null;
   } else {
-    if (!__DEV__ && !phoneIsInUS()) return "unknown";
-    if ((await AgeRange.requestAgeSignalsAccessAsync()) !== "SHARED") return "unknown";
+    if (!__DEV__ && !phoneMayBeInUS()) return null;
+    const status = await AgeRange.requestAgeSignalsAccessAsync();
+    if (status === "NOT_SHARED") return "unknown";
+    // VERIFICATION_REQUIRED: they still have to confirm their age in the Play Store.
+    if (status !== "SHARED") return null;
   }
   return toGroup(await AgeRange.requestAgeRangeAsync({ threshold1: 13, threshold2: 16, threshold3: 18 }));
 }
@@ -44,7 +50,7 @@ export async function getAgeGroup(): Promise<AgeGroup> {
     const lowerBound = parseInt(process.env.EXPO_PUBLIC_TEST_AGE ?? "", 10);
     if (Number.isNaN(lowerBound)) return "unknown";
     AgeRange.setFakeAgeSignals({ ageSignalsStatus: "SHARED", lowerBound, upperBound: null });
-    return askPhone();
+    return (await askPhone()) ?? "unknown";
   }
 
   const saved = await AsyncStorage.getItem(KEY).then((json) => (json ? JSON.parse(json) : null)).catch(() => null);
@@ -55,6 +61,7 @@ export async function getAgeGroup(): Promise<AgeGroup> {
       if (e?.code === "ERR_AGE_RANGE_USER_DECLINED") return "unknown" as const;
       throw e;
     });
+    if (group === null) return saved?.group ?? "unknown";
     await AsyncStorage.setItem(KEY, JSON.stringify({ group, askedAt: Date.now() }));
     return group;
   } catch (e) {

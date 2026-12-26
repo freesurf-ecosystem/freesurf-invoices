@@ -1,134 +1,97 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator, BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text,
+  TextInput, View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../lib/language";
-import { acceptTerms, saveEmailChoices, WelcomeStep } from "../lib/welcome";
+import { joinNewsletters, looksLikeEmail } from "../lib/newsletters";
 
-const TERMS_URL = "https://free.surf/terms";
 const PRIVACY_URL = "https://free.surf/privacy";
 const DIGEST_URL = "https://feedfree.tech";
 
-type Props = {
-  userId: string;
-  email: string;
-  steps: WelcomeStep[];
-  onDone: () => void;
-  onDecline: () => Promise<void>;
-};
-
-// Shown once after someone signs in or creates an account, one page per step.
-export default function WelcomeScreen({ userId, email, steps, onDone, onDecline }: Props) {
+// Shown once, after the language page. No account needed.
+export default function NewsletterScreen({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const [index, setIndex] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [email, setEmail] = useState("");
   const [digest, setDigest] = useState(false);
   const [ecosystem, setEcosystem] = useState(false);
-  const step = steps[index];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  // This sits on top of the app, so Android's back button must not move the
+  // This sits on top of the app, so Android's back button means "no thanks" instead of moving the
   // screens hidden underneath it.
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { if (!busy) onDone(); return true; });
     return () => sub.remove();
-  }, []);
+  }, [busy, onDone]);
 
-  function next() {
-    if (index + 1 < steps.length) setIndex(index + 1);
-    else onDone();
-  }
-
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
+  async function subscribe() {
     setBusy(true);
     setError("");
     try {
-      await action();
+      await joinNewsletters(email, { digest, ecosystem });
+      onDone();
     } catch {
       setError(t.notSent);
-    } finally {
       setBusy(false);
     }
   }
 
-  const agree = () => run(async () => { await acceptTerms(userId); next(); });
-  const decline = () => run(onDecline);
-  const subscribe = () => run(async () => { await saveEmailChoices(userId, email, { digest, ecosystem }); next(); });
-  // Never hold anyone up over a "no". If it doesn't save, we ask again next time.
-  const skip = () => run(async () => { await saveEmailChoices(userId, email, { digest: false, ecosystem: false }).catch(() => {}); next(); });
-
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         contentContainerStyle={[styles.inner, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 28 }]}
+        keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.brand}>FreeSurf Invoices</Text>
-
-        {step === "terms" ? (
-          <>
-            <Text style={styles.heading}>{t.welcome}</Text>
-            <Text style={styles.body}>
-              {t.welcomeBody}
-            </Text>
-            <Text style={styles.body}>{t.pleaseRead}</Text>
-            <LinkRow label={t.termsOfUse} url={TERMS_URL} />
-            <LinkRow label={t.privacyLink} url={PRIVACY_URL} />
-          </>
-        ) : (
-          <>
-            <Text style={styles.heading}>The FeedFree Digest</Text>
-            <Text style={styles.body}>
-              {t.digestIntro}
-            </Text>
-            <Text style={styles.body}>
-              {t.digestBody}
-            </Text>
-            <LinkRow label={t.digestLink} url={DIGEST_URL} />
-            <Checkbox
-              label={t.digestBox}
-              detail={t.digestDetail}
-              checked={digest}
-              onToggle={() => setDigest(!digest)}
-              disabled={busy}
-            />
-            <Checkbox
-              label={t.updatesBox}
-              detail={t.updatesDetail}
-              checked={ecosystem}
-              onToggle={() => setEcosystem(!ecosystem)}
-              disabled={busy}
-            />
-            <Text style={styles.note}>{t.bothOptional.replace("{email}", () => email)}</Text>
-          </>
-        )}
+        <Text style={styles.heading}>{t.newsletters}</Text>
+        <Text style={styles.body}>{t.digestIntro}</Text>
+        <TextInput
+          style={styles.input}
+          placeholder={t.emailAddress}
+          placeholderTextColor="#9a8f87"
+          accessibilityLabel={t.emailAddress}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          keyboardType="email-address"
+          value={email}
+          onChangeText={setEmail}
+          editable={!busy}
+        />
+        <Checkbox
+          label={t.digestBox}
+          detail={`${t.digestBody} ${t.digestDetail}`}
+          checked={digest}
+          onToggle={() => setDigest(!digest)}
+          disabled={busy}
+        />
+        <Checkbox
+          label={t.updatesBox}
+          detail={t.updatesDetail}
+          checked={ecosystem}
+          onToggle={() => setEcosystem(!ecosystem)}
+          disabled={busy}
+        />
+        <Text style={styles.note}>{t.bothOptional}</Text>
+        <LinkRow label={t.digestLink} url={DIGEST_URL} />
+        <LinkRow label={t.privacyLink} url={PRIVACY_URL} />
 
         <View style={styles.spacer} />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
-
-        {step === "terms" ? (
-          <>
-            <Text style={styles.note}>
-              {t.agreeNote}
-            </Text>
-            <Button label={t.agree} onPress={agree} busy={busy} primary />
-            <Button label={t.notNow} onPress={decline} busy={busy} />
-          </>
-        ) : (
-          <>
-            <Button
-              label={t.subscribe}
-              onPress={subscribe}
-              busy={busy}
-              disabled={!digest && !ecosystem}
-              primary
-            />
-            <Button label={t.noThanks} onPress={skip} busy={busy} />
-          </>
-        )}
+        <Button
+          label={t.subscribe}
+          onPress={subscribe}
+          busy={busy}
+          disabled={!looksLikeEmail(email) || (!digest && !ecosystem)}
+          primary
+        />
+        <Button label={t.noThanks} onPress={onDone} busy={busy} />
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -190,6 +153,10 @@ const styles = StyleSheet.create({
   brand: { fontSize: 11, letterSpacing: 2, textTransform: "uppercase", color: "#0d6b61" },
   heading: { fontSize: 28, fontWeight: "700", color: "#1f1a17" },
   body: { fontSize: 16, lineHeight: 24, color: "#1f1a17" },
+  input: {
+    backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#d8cfc3", borderRadius: 12,
+    paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, color: "#1f1a17",
+  },
   linkRow: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#d8cfc3", borderRadius: 12,

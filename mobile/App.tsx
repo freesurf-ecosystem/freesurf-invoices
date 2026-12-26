@@ -1,16 +1,18 @@
 import * as Sentry from "@sentry/react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
-import type { Session } from "@supabase/supabase-js";
 
-Sentry.init({
-  dsn: "https://2681c17429bc51f4bf11e6939f827279@o4511383545184256.ingest.us.sentry.io/4511383549575168",
-  tracesSampleRate: 0.2,
-  environment: __DEV__ ? "development" : "production",
-  enabled: !__DEV__,
-});
+// Called once we know the age group, so nothing is sent for someone under 13.
+function startCrashReports() {
+  Sentry.init({
+    dsn: "https://2681c17429bc51f4bf11e6939f827279@o4511383545184256.ingest.us.sentry.io/4511383549575168",
+    tracesSampleRate: 0.2,
+    environment: __DEV__ ? "development" : "production",
+    enabled: !__DEV__,
+  });
+}
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AuthScreen from "./screens/AuthScreen";
@@ -18,11 +20,11 @@ import DraftsScreen from "./screens/DraftsScreen";
 import CreateInvoiceScreen from "./screens/CreateInvoiceScreen";
 import InvoicesScreen from "./screens/InvoicesScreen";
 import LanguageScreen from "./screens/LanguageScreen";
-import WelcomeScreen from "./screens/WelcomeScreen";
+import NewsletterScreen from "./screens/NewsletterScreen";
 import { AgeGroup, canGetNewsletters, canHaveAccount, getAgeGroup } from "./lib/age";
 import { LanguageProvider, useLanguage } from "./lib/language";
 import { supabase } from "./lib/supabase";
-import { pendingWelcomeSteps, WelcomeStep } from "./lib/welcome";
+import { newslettersAnswered, rememberNewslettersAnswered } from "./lib/newsletters";
 
 export type RootStackParamList = {
   CreateInvoice: { draftId?: string; draftPayload?: Record<string, unknown>; invoiceId?: string } | undefined;
@@ -38,45 +40,23 @@ function App() {
   const [session, setSession] = useState<boolean | null>(null);
   const [initialized, setInitialized] = useState(false);
   const [age, setAge] = useState<AgeGroup | null>(null);
-  const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
-  const [welcome, setWelcome] = useState<{ userId: string; steps: WelcomeStep[] } | null>(null);
+  const [askNewsletters, setAskNewsletters] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(Boolean(data.session));
-      trackAccount(data.session);
       setInitialized(true);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(Boolean(s));
-      trackAccount(s);
     });
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  function trackAccount(s: Session | null) {
-    const user = s?.user;
-    setAccount((prev) => {
-      if (!user) return null;
-      return prev?.id === user.id ? prev : { id: user.id, email: user.email ?? "" };
-    });
-  }
-
-  // After sign-in, show the welcome pages this account hasn't answered yet.
-  useEffect(() => {
-    setWelcome(null);
-    if (!account || !age || !canHaveAccount(age)) return;
-    let current = true;
-    pendingWelcomeSteps(account.id)
-      .then((steps) => {
-        // The digest needs an address to send to, and is for adults.
-        const needed = account.email && canGetNewsletters(age) ? steps : steps.filter((step) => step !== "digest");
-        if (current && needed.length) setWelcome({ userId: account.id, steps: needed });
-      })
-      // Offline: let them work, and ask the next time the app opens.
-      .catch((e) => console.log("[Welcome] lookup failed:", e?.message || e));
-    return () => { current = false; };
-  }, [account, age]);
+  const closeNewsletters = useCallback(() => {
+    rememberNewslettersAnswered();
+    setAskNewsletters(false);
+  }, []);
 
   async function signOut() {
     // "local" keeps them signed in on other devices and in other FreeSurf apps.
@@ -90,24 +70,23 @@ function App() {
   }
 
   useEffect(() => {
-    getAgeGroup().then(setAge);
-    // Don't hold back the terms page if the phone never answers.
-    const timer = setTimeout(() => setAge((known) => known ?? "unknown"), 30_000);
-    return () => clearTimeout(timer);
+    getAgeGroup().then((group) => {
+      if (canHaveAccount(group)) startCrashReports();
+      setAge(group);
+    });
+    newslettersAnswered().then((answered) => setAskNewsletters(!answered));
   }, []);
 
-  // Under 13: invoices stay on the phone, with no account and no crash reports.
+  // Under 13: invoices stay on the phone, with no account.
   useEffect(() => {
-    if (!age || canHaveAccount(age)) return;
-    Sentry.close();
-    if (!account) return;
+    if (!age || canHaveAccount(age) || !session) return;
     signOut()
       .then(() => Alert.alert(
         t.signedOut,
         t.signedOutAge,
       ))
       .catch((e) => console.log("[Age] sign out failed:", e?.message || e));
-  }, [age, account]);
+  }, [age, session]);
 
   if (!initialized) {
     return (
@@ -193,16 +172,8 @@ function App() {
           </Stack.Screen>
         </Stack.Navigator>
       </NavigationContainer>
-      {account && welcome?.userId === account.id ? (
-        <WelcomeScreen
-          key={account.id}
-          userId={account.id}
-          email={account.email}
-          steps={welcome.steps}
-          onDone={() => setWelcome(null)}
-          onDecline={signOut}
-        />
-      ) : null}
+      {/* After the language page, once the phone has answered about age. Hidden for under 18s. */}
+      {askNewsletters && !choosing && age && canGetNewsletters(age) ? <NewsletterScreen onDone={closeNewsletters} /> : null}
       {choosing ? <LanguageScreen /> : null}
     </SafeAreaProvider>
   );

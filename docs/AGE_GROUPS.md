@@ -14,12 +14,16 @@ birthday or an age ourselves, and never prompt anyone to change it. The code is 
 | Ads (none today) | Never | Decide in 1.2 | Non-personalized | Decide in 1.2 |
 
 - Someone under 13 who is already signed in is signed out and told how to get help.
+- Crash reports start only after the phone has answered, so a crash before that isn't reported.
+- The newsletter page comes after the language page and needs no account. It waits for the age answer.
 - 13 to 15 and 16 to 17 are kept apart in the code because privacy rules can differ for them.
 
 ## When it asks
 
-- On the first launch, then again after 90 days. If the phone is offline, on the next launch.
-- Only on phones set to the US, or when Apple says the rules apply to this person.
+- On the first launch, then again after 90 days. Someone who declined also counts as asked.
+- On the next launch if we couldn't really ask: offline, iPhone software too old, or Google still
+  needs the person to confirm their age in the Play Store.
+- Only on phones set to the US or to Pacific time, or when Apple says the rules apply to this person.
 - No answer means an older phone, someone who declined, or a store that doesn't know. The app then
   works as normal.
 
