@@ -2,7 +2,7 @@
 
 A free, open-source invoice generator for independent contractors and small businesses. Part of the [cnxt](https://cnxt.to) ecosystem — a suite of tools built for people who work for themselves.
 
-No subscriptions. No watermarks. No account required to get started. Just fill in your details, preview your invoice live, and download it as a PDF.
+No subscriptions. No account required to get started. Just fill in your details, preview your invoice live, and download it as a PDF.
 
 Licensed under the [GNU General Public License v3.0](LICENSE) — free to use, free to modify, free to share.
 

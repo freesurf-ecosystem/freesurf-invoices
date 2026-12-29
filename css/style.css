@@ -1157,3 +1157,22 @@ textarea:focus {
 .auth-oauth { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .auth-oauth .button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; }
 .auth-oauth-or { text-align: center; color: var(--text-muted, #8a8178); font-size: 0.85rem; margin: 2px 0; }
+
+.alternatives {
+  margin-top: 24px;
+  padding: 24px;
+}
+
+.alternatives h2 {
+  margin-top: 0;
+}
+
+.alternatives p {
+  max-width: 70ch;
+  line-height: 1.6;
+}
+
+.alternatives-note {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
